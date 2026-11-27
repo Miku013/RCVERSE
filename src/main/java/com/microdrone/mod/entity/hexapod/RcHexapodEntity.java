@@ -2,22 +2,33 @@ package com.microdrone.mod.entity.hexapod;
 
 import com.microdrone.mod.entity.ModEntities;
 import com.microdrone.mod.entity.RcControllable;
+import com.microdrone.mod.entity.RcVehicleManager;
+import com.microdrone.mod.item.DroneBatteryItem;
+import com.microdrone.mod.item.DroneMotorItem;
+import com.microdrone.mod.item.ModItems;
+import com.microdrone.mod.network.DronePilotStatePayload;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -48,6 +59,26 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     // 操縦者UUID同期
     private static final EntityDataAccessor<String> DATA_PILOT_UUID =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.STRING);
+
+    // バッテリー＆モーター同期
+    private static final EntityDataAccessor<Boolean> DATA_HAS_BATTERY =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BATTERY_REMAINING =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_BATTERY_MAX =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<ItemStack> DATA_INSTALLED_BATTERY =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.ITEM_STACK);
+    private static final EntityDataAccessor<Integer> DATA_MOTOR_TIER =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<ItemStack> DATA_INSTALLED_MOTOR =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.ITEM_STACK);
+
+    private ItemStack installedBattery = ItemStack.EMPTY;
+    private ItemStack installedMotor = ItemStack.EMPTY;
+
+    private UUID pilotUUID = null;
+    private double startX, startY, startZ;
 
     // プロポ操縦入力および歩行位相 (クライアント同期)
     private static final EntityDataAccessor<Float> DATA_INPUT_FORWARD =
@@ -95,6 +126,34 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_INPUT_FORWARD, 0.0f);
         builder.define(DATA_INPUT_STEER, 0.0f);
         builder.define(DATA_WALK_PHASE, 0.0f);
+        builder.define(DATA_HAS_BATTERY, false);
+        builder.define(DATA_BATTERY_REMAINING, 0);
+        builder.define(DATA_BATTERY_MAX, 0);
+        builder.define(DATA_INSTALLED_BATTERY, ItemStack.EMPTY);
+        builder.define(DATA_MOTOR_TIER, 0);
+        builder.define(DATA_INSTALLED_MOTOR, ItemStack.EMPTY);
+    }
+
+    public boolean hasBattery() { return entityData.get(DATA_HAS_BATTERY); }
+    public int getBatteryRemaining() { return entityData.get(DATA_BATTERY_REMAINING); }
+    public int getBatteryMax() { return entityData.get(DATA_BATTERY_MAX); }
+    public ItemStack getInstalledBattery() { return entityData.get(DATA_INSTALLED_BATTERY); }
+    public int getMotorTier() { return entityData.get(DATA_MOTOR_TIER); }
+    public ItemStack getInstalledMotor() { return entityData.get(DATA_INSTALLED_MOTOR); }
+
+    public void updateBatterySyncData() {
+        if (!this.installedBattery.isEmpty() && this.installedBattery.getItem() instanceof DroneBatteryItem bat) {
+            this.entityData.set(DATA_HAS_BATTERY, true);
+            this.entityData.set(DATA_BATTERY_MAX, bat.getMaxFlightBlocks());
+            int remaining = bat.getRemainingBlocks(this.installedBattery);
+            this.entityData.set(DATA_BATTERY_REMAINING, Math.max(0, remaining));
+            this.entityData.set(DATA_INSTALLED_BATTERY, this.installedBattery.copy());
+        } else {
+            this.entityData.set(DATA_HAS_BATTERY, false);
+            this.entityData.set(DATA_BATTERY_MAX, 0);
+            this.entityData.set(DATA_BATTERY_REMAINING, 0);
+            this.entityData.set(DATA_INSTALLED_BATTERY, ItemStack.EMPTY);
+        }
     }
 
     public boolean isDebugMode() {
@@ -131,32 +190,90 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (!this.level().isClientSide() && hand == InteractionHand.MAIN_HAND) {
-            if (player.isShiftKeyDown()) {
-                // スニーク右クリックでモード切り替え:
-                // 1. 通常 ➜ 2. デバッグ描画 ➜ 3. 単脚IKテスト ➜ 4. 6脚地形適応接地テスト ➜ 1. 通常
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (level().isClientSide) return InteractionResult.SUCCESS;
+
+        ItemStack held = player.getItemInHand(hand);
+
+        // A. スニーク右クリック
+        if (player.isShiftKeyDown()) {
+            // 棒を持っていればデバッグモード切り替え
+            if (held.is(Items.STICK)) {
                 if (!isDebugMode()) {
                     setDebugMode(true);
                     setIkTestMode(false);
                     setTerrainAdaptMode(false);
-                    player.displayClientMessage(Component.literal("§6[多脚戦車] §aデバッグ表示: ON (静止骨格・レイキャスト表示)"), true);
+                    player.sendSystemMessage(Component.literal("§6[多脚戦車] §aデバッグ表示: ON (静止骨格・レイキャスト表示)"));
                 } else if (!isIkTestMode() && !isTerrainAdaptMode()) {
                     setIkTestMode(true);
                     setTerrainAdaptMode(false);
-                    player.displayClientMessage(Component.literal("§6[多脚戦車] §e単脚IKテスト: ON (左前脚LFがサイン波で可動)"), true);
+                    player.sendSystemMessage(Component.literal("§6[多脚戦車] §e単脚IKテスト: ON (左前脚LFがサイン波で可動)"));
                 } else if (isIkTestMode()) {
                     setIkTestMode(false);
                     setTerrainAdaptMode(true);
-                    player.displayClientMessage(Component.literal("§6[多脚戦車] §b6脚地形接地テスト: ON (全6脚が地形の起伏に自律接地)"), true);
+                    player.sendSystemMessage(Component.literal("§6[多脚戦車] §b6脚地形接地テスト: ON (全6脚が地形の起伏に自律接地)"));
                 } else {
                     setDebugMode(false);
                     setIkTestMode(false);
                     setTerrainAdaptMode(false);
-                    player.displayClientMessage(Component.literal("§6[多脚戦車] §7デバッグ表示: OFF"), true);
+                    player.sendSystemMessage(Component.literal("§6[多脚戦車] §7デバッグ表示: OFF"));
                 }
                 return InteractionResult.SUCCESS;
             }
+
+            // 操縦中でなければ機体回収（アイテム化）
+            if (!isPiloted()) {
+                dropVehicle(player.getAbilities().instabuild);
+                level().playSound(null, blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.8f, 1.2f);
+                return InteractionResult.SUCCESS;
+            }
         }
+
+        // B. バッテリー装着
+        if (held.getItem() instanceof DroneBatteryItem batteryItem) {
+            if (this.installedBattery.isEmpty()) {
+                this.installedBattery = held.split(1);
+                updateBatterySyncData();
+                level().playSound(null, blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 0.7f, 1.6f);
+                player.sendSystemMessage(Component.translatable("message.microdrone.battery_installed",
+                        batteryItem.getRemainingBlocks(this.installedBattery), batteryItem.getMaxFlightBlocks()));
+                return InteractionResult.SUCCESS;
+            } else {
+                player.sendSystemMessage(Component.translatable("message.microdrone.battery_already_installed"));
+                return InteractionResult.CONSUME;
+            }
+        }
+
+        // C. モーター装着
+        if (held.getItem() instanceof DroneMotorItem motorItem) {
+            this.installedMotor = held.split(1);
+            entityData.set(DATA_MOTOR_TIER, motorItem.getTier());
+            entityData.set(DATA_INSTALLED_MOTOR, this.installedMotor.copy());
+            level().playSound(null, blockPosition(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.5f, 1.8f);
+            player.sendSystemMessage(Component.translatable("message.microdrone.motor_installed", motorItem.getTier()));
+            return InteractionResult.SUCCESS;
+        }
+
+        // D. 手ぶら右クリック: バッテリー取り出し
+        if (held.isEmpty() && !this.installedBattery.isEmpty()) {
+            if (!player.getInventory().add(this.installedBattery)) {
+                level().addFreshEntity(new ItemEntity(level(), getX(), getY(), getZ(), this.installedBattery));
+            }
+            this.installedBattery = ItemStack.EMPTY;
+            updateBatterySyncData();
+            level().playSound(null, blockPosition(), SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.PLAYERS, 0.7f, 1.2f);
+            player.sendSystemMessage(Component.translatable("message.microdrone.battery_removed"));
+            return InteractionResult.SUCCESS;
+        }
+
+        // E. 手ぶら右クリック: ステータス表示
+        if (held.isEmpty()) {
+            String batInfo = hasBattery() ? "§a" + getBatteryRemaining() + " / " + getBatteryMax() + " Blocks" : "§c未装着";
+            String motInfo = getMotorTier() > 0 ? "§bTier " + getMotorTier() : "§7標準";
+            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7バッテリー: " + batInfo + " §7/ モーター: " + motInfo + " §8(Shift+棒でデバッグ切替, Shift素手で回収)"));
+            return InteractionResult.SUCCESS;
+        }
+
         return super.interact(player, hand);
     }
 
@@ -181,7 +298,24 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         // フェーズ 5: トライポッド歩行物理移動＆旋回
         // -------------------------------------------------------------
         float moveMagnitude = Math.max(Math.abs(fwd), Math.abs(str));
-        if (moveMagnitude > 0.05f) {
+
+        // 操縦中のパイロット監視＆バッテリー消費
+        if (!this.level().isClientSide() && isPiloted()) {
+            ServerPlayer pilot = (ServerPlayer) this.level().getPlayerByUUID(this.pilotUUID);
+            if (pilot == null || !pilot.isAlive() || pilot.distanceToSqr(this) > 64.0 * 64.0) {
+                stopPiloting(pilot);
+            } else if (!hasBattery() || getBatteryRemaining() <= 0) {
+                pilot.sendSystemMessage(Component.translatable("message.microdrone.battery_empty_failsafe"));
+                stopPiloting(pilot);
+            } else if (moveMagnitude > 0.05f && this.tickCount % 20 == 0) {
+                if (!this.installedBattery.isEmpty() && this.installedBattery.getItem() instanceof DroneBatteryItem bat) {
+                    bat.consumeFlightDistance(this.installedBattery, 1);
+                    updateBatterySyncData();
+                }
+            }
+        }
+
+        if (moveMagnitude > 0.05f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
             // 歩行位相の進行 (移動入力の強さに応じて歩行テンポが変化)
             this.walkPhase += moveMagnitude * 0.075f;
             if (this.walkPhase >= 1.0f) {
@@ -283,12 +417,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double cosHip = Math.cos(hipYawRad);
             double sinHip = Math.sin(hipYawRad);
 
-            // Hipからの関節スパン (Blockbenchモデル寸法)
+            // Hipからの関節スパン (Blockbenchモデル寸法に完全吸着)
             double sideSign = type.isLeftSide() ? -1.0 : 1.0;
             double upperSpanX = 2.0 * BLOCK_SCALE;
-            double lowerSpanX = 6.24264 * BLOCK_SCALE;
-            double lowerSpanY = 4.25685 * BLOCK_SCALE;
-            double tipSpanX = 10.97062 * BLOCK_SCALE;
+            double lowerSpanX = 7.2 * BLOCK_SCALE; // 膝位置微調整
+            double lowerSpanY = 4.3 * BLOCK_SCALE;
+            double tipSpanX = 12.6 * BLOCK_SCALE;  // 足先位置微調整 (外側へ約1.6ユニット拡大)
             double tipSpanY = -10.05682 * BLOCK_SCALE;
 
             // 各関節のローカル座標 (Blockbench基準)
@@ -403,29 +537,72 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     // -------------------------------------------------------------
     @Override
     public boolean isPiloted() {
-        return !this.entityData.get(DATA_PILOT_UUID).isEmpty();
+        return this.pilotUUID != null;
     }
 
     @Override
     public boolean isPilotedBy(ServerPlayer player) {
-        return player.getUUID().toString().equals(this.entityData.get(DATA_PILOT_UUID));
+        return player != null && player.getUUID().equals(this.pilotUUID);
     }
 
     @Override
     public UUID getPilotUUID() {
-        String uuidStr = this.entityData.get(DATA_PILOT_UUID);
-        return uuidStr.isEmpty() ? null : UUID.fromString(uuidStr);
+        return this.pilotUUID;
     }
 
     @Override
     public boolean startPiloting(ServerPlayer player) {
-        this.entityData.set(DATA_PILOT_UUID, player.getUUID().toString());
+        if (this.pilotUUID != null) return false;
+        if (!hasBattery() || getBatteryRemaining() <= 0) {
+            player.sendSystemMessage(Component.translatable("message.microdrone.no_battery"));
+            return false;
+        }
+
+        this.pilotUUID = player.getUUID();
+        this.entityData.set(DATA_PILOT_UUID, this.pilotUUID.toString());
+        this.startX = player.getX();
+        this.startY = player.getY();
+        this.startZ = player.getZ();
+
+        RcVehicleManager.registerPiloting(this.pilotUUID, this);
+        PacketDistributor.sendToPlayer(player, new DronePilotStatePayload(this.getId(), true, startX, startY, startZ));
+        level().playSound(null, blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.5f);
         return true;
     }
 
     @Override
     public void stopPiloting(ServerPlayer player) {
+        if (this.pilotUUID == null) return;
+        UUID oldPilotUUID = this.pilotUUID;
+        this.pilotUUID = null;
         this.entityData.set(DATA_PILOT_UUID, "");
+
+        RcVehicleManager.unregisterPiloting(oldPilotUUID);
+
+        if (player != null) {
+            PacketDistributor.sendToPlayer(player, new DronePilotStatePayload(-1, false, 0, 0, 0));
+        }
+
+        this.inputForward = 0.0f;
+        this.inputSteer = 0.0f;
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    public void dropVehicle(boolean creative) {
+        if (!creative && !level().isClientSide) {
+            ItemStack stack = new ItemStack(ModItems.RC_HEXAPOD_ITEM.get());
+            level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), stack));
+
+            if (!this.installedBattery.isEmpty()) {
+                level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), this.installedBattery));
+                this.installedBattery = ItemStack.EMPTY;
+            }
+            if (!this.installedMotor.isEmpty()) {
+                level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), this.installedMotor));
+                this.installedMotor = ItemStack.EMPTY;
+            }
+        }
+        discard();
     }
 
     @Override
@@ -433,11 +610,28 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (compound.contains("DebugMode")) {
             setDebugMode(compound.getBoolean("DebugMode"));
         }
+        if (compound.contains("InstalledBattery", 10)) {
+            this.installedBattery = ItemStack.parse(this.registryAccess(), compound.getCompound("InstalledBattery")).orElse(ItemStack.EMPTY);
+            updateBatterySyncData();
+        }
+        if (compound.contains("InstalledMotor", 10)) {
+            this.installedMotor = ItemStack.parse(this.registryAccess(), compound.getCompound("InstalledMotor")).orElse(ItemStack.EMPTY);
+            if (this.installedMotor.getItem() instanceof DroneMotorItem motorItem) {
+                entityData.set(DATA_MOTOR_TIER, motorItem.getTier());
+                entityData.set(DATA_INSTALLED_MOTOR, this.installedMotor.copy());
+            }
+        }
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag compound) {
         compound.putBoolean("DebugMode", isDebugMode());
+        if (!this.installedBattery.isEmpty()) {
+            compound.put("InstalledBattery", this.installedBattery.save(this.registryAccess()));
+        }
+        if (!this.installedMotor.isEmpty()) {
+            compound.put("InstalledMotor", this.installedMotor.save(this.registryAccess()));
+        }
     }
 
     @Override
