@@ -23,18 +23,18 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
     public void render(RcHexapodEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
 
-        // モデル表示のみ180度回転 (180.0F - yaw に +180度回転を適用して -yaw)
+        // モデルおよびデバッグ骨格共通の回転 (PartialTick補間された最新のヨー角)
         float yaw = Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
         poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
 
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
-        poseStack.popPose();
-
-        // 視覚的デバッグ描画 (関節マーカー、骨格ライン、レイキャスト線: ワールド相対座標で直接重合)
+        // 視覚的デバッグ描画 (モデルと同一のPoseStack内で描画することで、移動中・旋回中も一切のズレなく100%吸着)
         if (entity.isDebugMode()) {
             HexapodDebugRenderer.render(entity, poseStack, bufferSource);
         }
+
+        poseStack.popPose();
     }
 }
 

@@ -46,7 +46,6 @@ public class HexapodDebugRenderer {
 
         VertexConsumer consumer = bufferSource.getBuffer(DEBUG_LINES);
         PoseStack.Pose pose = poseStack.last();
-        Vec3 entityPos = hexapod.position();
 
         for (HexapodLeg leg : hexapod.getLegs()) {
             if (leg == null) continue;
@@ -57,12 +56,11 @@ public class HexapodDebugRenderer {
             float b = st.getBlue();
             float alpha = 0.95f;
 
-            // GeckoLibモデルの描画位置 (ワールド座標) に完全同期
-            // poseStackはエンティティ原点 (entityPos) にあるため、worldPos - entityPos で完全重合
-            Vec3 rHip = leg.worldHipPos.subtract(entityPos);
-            Vec3 rUpper = leg.worldUpperPos.subtract(entityPos);
-            Vec3 rLower = leg.worldLowerPos.subtract(entityPos);
-            Vec3 rTip = leg.worldTipPos.subtract(entityPos);
+            // モデルと100%同一のローカル座標を使用 (移動・旋回補間ラグを完全排除)
+            Vec3 rHip = leg.localHipPos;
+            Vec3 rUpper = leg.localUpperPos;
+            Vec3 rLower = leg.localLowerPos;
+            Vec3 rTip = leg.localTipPos;
 
             // 1. 関節間の骨格ライン (Hip ➜ Upper ➜ Lower ➜ Tip)
             line(pose, consumer, rHip, rUpper, r, g, b, alpha);
@@ -75,9 +73,10 @@ public class HexapodDebugRenderer {
             renderBox(pose, consumer, rLower, 0.035f, 0.2f, 0.8f, 1.0f, 0.9f);    // Lower (膝): 水色
             renderBox(pose, consumer, rTip, 0.05f, r, g, b, 1.0f);                 // Tip (足先): 状態色
 
-            // 3. レイキャスト探索線 (動的足先の上方 +0.5m ➜ 実際の接地面)
-            Vec3 rCastStart = leg.raycastStart.subtract(entityPos);
-            Vec3 rHit = leg.groundHitPos.subtract(entityPos);
+            // 3. レイキャスト探索線 (足先の上方 +0.5m ➜ 実際の接地面)
+            double localHitY = leg.isGrounded ? (leg.groundHitPos.y - hexapod.getY()) : (rTip.y - 0.5);
+            Vec3 rCastStart = new Vec3(rTip.x, rTip.y + 0.5, rTip.z);
+            Vec3 rHit = new Vec3(rTip.x, localHitY, rTip.z);
             line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.5f);
             // 接地点マーカー (クロスヘア十字)
             renderCrosshair(pose, consumer, rHit, 0.08f, r, g, b, 1.0f);
