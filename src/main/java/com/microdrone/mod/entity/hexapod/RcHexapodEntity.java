@@ -518,30 +518,30 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 case LR, RR -> -7.0 * BLOCK_SCALE;
             };
 
-            // Hipの展開角度 (RcHexapodGeoModelのボーン回転角と100%一致)
-            float totalHipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
-            float hipYawRad = totalHipYawDeg * Mth.DEG_TO_RAD;
+            // Hipの展開角度 (RcHexapodGeoModelのボーン回転角と100%完全同一)
+            float totalYawDeg = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
+            float hipYawRad = totalYawDeg * Mth.DEG_TO_RAD;
             double cosHip = Math.cos(hipYawRad);
             double sinHip = Math.sin(hipYawRad);
 
             // Hipからの関節スパン (Blockbenchモデル寸法に完全吸着)
             double sideSign = type.isLeftSide() ? -1.0 : 1.0;
-            double zSpreadSign = type.isLeftSide() ? 1.0 : -1.0; // 左右とも前脚は+Z(前)、後脚は-Z(後)へ外向き展開
+            double zSign = type.isLeftSide() ? -1.0 : 1.0; // 左側は -sinHip で前(+Z)、右側は +sinHip で前(+Z)
             double upperSpanX = 2.0 * BLOCK_SCALE;
             double lowerSpanX = 7.2 * BLOCK_SCALE; // 膝位置微調整
             double lowerSpanY = 4.3 * BLOCK_SCALE;
             double tipSpanX = 12.6 * BLOCK_SCALE;  // 足先位置微調整
             double tipSpanY = -10.05682 * BLOCK_SCALE;
 
-            // 各関節のローカル座標 (Blockbench基準: 前後外側へ綺麗にハの字展開)
+            // 各関節のローカル座標 (BlockbenchおよびRcHexapodGeoModelのボーン回転と100%完全同期)
             double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
-            double uLocZ = localHipZ + zSpreadSign * (upperSpanX * sinHip);
+            double uLocZ = localHipZ + zSign * (upperSpanX * sinHip);
             double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
             double lLocY = localHipY + lowerSpanY;
-            double lLocZ = localHipZ + zSpreadSign * (lowerSpanX * sinHip);
+            double lLocZ = localHipZ + zSign * (lowerSpanX * sinHip);
             double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
             double tLocY = localHipY + tipSpanY;
-            double tLocZ = localHipZ + zSpreadSign * (tipSpanX * sinHip);
+            double tLocZ = localHipZ + zSign * (tipSpanX * sinHip);
 
             // ローカル座標の保存
             leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
