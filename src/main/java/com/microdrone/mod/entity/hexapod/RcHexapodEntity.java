@@ -474,9 +474,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.isReachable = true;
 
                 // スイング・スタンスのストロークを関節角度の差分へ直接変換
+                // 前進時に足を上げて前へ踏み出し、接地時に後ろへ蹴り出すよう符号を同期
                 double zStroke = step.localOffset().z;
                 float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
-                leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
+                leg.targetHipYaw = type.isLeftSide() ? -swingYaw : swingYaw;
 
                 // Y上下移動 ➜ Upper ピッチ角リフトアップ (足上げ)
                 double yLift = step.localOffset().y;
