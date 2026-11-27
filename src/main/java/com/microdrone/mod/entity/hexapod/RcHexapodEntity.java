@@ -49,6 +49,19 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     private static final EntityDataAccessor<String> DATA_PILOT_UUID =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.STRING);
 
+    // プロポ操縦入力および歩行位相 (クライアント同期)
+    private static final EntityDataAccessor<Float> DATA_INPUT_FORWARD =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_INPUT_STEER =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_WALK_PHASE =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
+
+    // プロポ入力値 (-1.0 〜 +1.0)
+    public float inputForward = 0.0f;
+    public float inputSteer = 0.0f;
+    public float walkPhase = 0.0f;
+
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
 
@@ -63,6 +76,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
     }
 
+    @Override
+    public float maxUpStep() {
+        return 1.0f; // 多脚歩行による1ブロック段差の踏破
+    }
+
     public RcHexapodEntity(Level level, double x, double y, double z) {
         this(ModEntities.RC_HEXAPOD.get(), level);
         this.setPos(x, y, z);
@@ -74,6 +92,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_IK_TEST_MODE, false);
         builder.define(DATA_TERRAIN_ADAPT_MODE, false);
         builder.define(DATA_PILOT_UUID, "");
+        builder.define(DATA_INPUT_FORWARD, 0.0f);
+        builder.define(DATA_INPUT_STEER, 0.0f);
+        builder.define(DATA_WALK_PHASE, 0.0f);
     }
 
     public boolean isDebugMode() {
@@ -143,6 +164,49 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public void tick() {
         super.tick();
 
+        // 操縦入力の取得 (サーバー・クライアント共通)
+        float fwd;
+        float str;
+        if (!this.level().isClientSide()) {
+            fwd = this.inputForward;
+            str = this.inputSteer;
+            this.entityData.set(DATA_INPUT_FORWARD, fwd);
+            this.entityData.set(DATA_INPUT_STEER, str);
+        } else {
+            fwd = this.entityData.get(DATA_INPUT_FORWARD);
+            str = this.entityData.get(DATA_INPUT_STEER);
+        }
+
+        // -------------------------------------------------------------
+        // フェーズ 5: トライポッド歩行物理移動＆旋回
+        // -------------------------------------------------------------
+        float moveMagnitude = Math.max(Math.abs(fwd), Math.abs(str));
+        if (moveMagnitude > 0.05f) {
+            // 歩行位相の進行 (移動入力の強さに応じて歩行テンポが変化)
+            this.walkPhase += moveMagnitude * 0.075f;
+            if (this.walkPhase >= 1.0f) {
+                this.walkPhase -= 1.0f;
+            }
+
+            // 車体旋回 (Steering)
+            float newYaw = this.getYRot() + str * 2.5f;
+            this.setYRot(newYaw);
+            this.yRotO = newYaw;
+
+            // 前進・後退の物理推進力 (Throttle)
+            if (Math.abs(fwd) > 0.05f) {
+                float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
+                double speed = fwd * 0.085; // 推進速度 (約 1.7 m/s)
+                double mx = -Math.sin(bodyYawRad) * speed;
+                double mz = Math.cos(bodyYawRad) * speed;
+                this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
+            }
+        }
+
+        // 入力の自然減衰
+        this.inputForward *= 0.80f;
+        this.inputSteer *= 0.80f;
+
         // 簡易重力
         if (!this.isNoGravity() && !this.onGround()) {
             this.setDeltaMovement(this.getDeltaMovement().add(0, -0.04, 0));
@@ -154,7 +218,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         updateLegPhysicsAndRaycasts();
 
         // 地形適応時: 接地している脚の平均高さから車体高さを微調整（サスペンション安定化）
-        if (isTerrainAdaptMode() && !this.level().isClientSide()) {
+        if ((isTerrainAdaptMode() || moveMagnitude > 0.05f) && !this.level().isClientSide()) {
             stabilizeBodyHeight();
         }
     }
@@ -249,8 +313,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // -------------------------------------------------------------
-            // フェーズ 4: 6脚地形適応接地システム (Terrain Adaptation)
+            // フェーズ 5: トライポッド歩行ゲイト軌道の計算
             // -------------------------------------------------------------
+            float fwd = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_FORWARD) : this.inputForward;
+            float str = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_STEER) : this.inputSteer;
+            HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str);
+
+            // 歩行ステップオフセットを車体Yawに合わせてワールドベクトルへ変換
+            double stepOffX = step.localOffset().x * cosYaw - step.localOffset().z * sinYaw;
+            double stepOffY = step.localOffset().y;
+            double stepOffZ = step.localOffset().x * sinYaw + step.localOffset().z * cosYaw;
+            Vec3 stepWorldVec = new Vec3(stepOffX, stepOffY, stepOffZ);
+
             Vec3 targetFootPos;
 
             if (isIkTestMode() && type == LegType.LF) {
@@ -261,6 +335,20 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 targetFootPos = leg.worldTipPos.add(0, waveY, waveZ);
                 leg.state = LegState.SWING;
                 leg.isReachable = true;
+            } else if (Math.max(Math.abs(fwd), Math.abs(str)) > 0.05f) {
+                // プロポ操縦による歩行中 (トライポッドゲイト)
+                if (step.state() == LegState.SWING) {
+                    // 遊脚スイング: 足を持ち上げて前方に振り出す
+                    targetFootPos = leg.worldTipPos.add(stepWorldVec);
+                    leg.state = LegState.SWING;
+                    leg.isReachable = true;
+                } else {
+                    // 接地スタンス: 地面を踏みしめて車体を推進
+                    Vec3 basePos = leg.isGrounded ? leg.groundHitPos : leg.worldTipPos;
+                    targetFootPos = basePos.add(stepOffX, 0, stepOffZ);
+                    leg.state = LegState.STANCE;
+                    leg.isReachable = true;
+                }
             } else if (isTerrainAdaptMode() || leg.isGrounded) {
                 // 地形接地モード時、または接地可能な場合: 地面接地点に足先を吸着
                 if (leg.isGrounded) {
