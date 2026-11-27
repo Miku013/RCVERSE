@@ -523,7 +523,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             };
 
             // Hipの展開角度 (RcHexapodGeoModelのボーン回転角と100%完全同一)
-            float totalYawDeg = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
+            float totalYawDeg = -(type.getBaseSpreadAngle() - leg.currentHipYaw);
             float hipYawRad = totalYawDeg * Mth.DEG_TO_RAD;
             double cosHip = Math.cos(hipYawRad);
             double sinHip = Math.sin(hipYawRad);
