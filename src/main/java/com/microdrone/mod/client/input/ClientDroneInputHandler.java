@@ -64,6 +64,7 @@ public class ClientDroneInputHandler {
     private static final RcPlaneClientController PLANE_CONTROLLER = new RcPlaneClientController();
     private static final RcBoatClientController BOAT_CONTROLLER = new RcBoatClientController();
     private static final RcSubmarineClientController SUB_CONTROLLER = new RcSubmarineClientController();
+    private static final com.microdrone.mod.client.controller.RcHexapodClientController HEXAPOD_CONTROLLER = new com.microdrone.mod.client.controller.RcHexapodClientController();
 
     // 既存コード互換用の列挙型
     public enum DroneCameraMode {
@@ -88,6 +89,7 @@ public class ClientDroneInputHandler {
         if (entity instanceof RcPlaneEntity) return PLANE_CONTROLLER;
         if (entity instanceof RcBoatEntity) return BOAT_CONTROLLER;
         if (entity instanceof RcSubmarineEntity) return SUB_CONTROLLER;
+        if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity) return HEXAPOD_CONTROLLER;
         return null;
     }
 

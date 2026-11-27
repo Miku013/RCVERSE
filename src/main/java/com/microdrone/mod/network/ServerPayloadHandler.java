@@ -124,6 +124,15 @@ public class ServerPayloadHandler {
                             hexapod.inputSteer = payload.strafe();
                         }
                     }
+                } else if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity hexapod) {
+                    if (hexapod.isPilotedBy(player)) {
+                        if (payload.stop()) {
+                            hexapod.stopPiloting(player);
+                        } else {
+                            hexapod.inputForward = payload.forward();
+                            hexapod.inputSteer = payload.strafe();
+                        }
+                    }
                 }
 
                 // 撮影用ブロードキャスト同時操作（Cinematic Multi-Vehicle Control）

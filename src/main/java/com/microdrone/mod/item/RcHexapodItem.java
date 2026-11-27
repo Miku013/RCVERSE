@@ -41,7 +41,7 @@ public class RcHexapodItem extends Item {
 
         RcHexapodEntity hexapod = ModEntities.RC_HEXAPOD.get().create(serverLevel);
         if (hexapod != null) {
-            float yaw = context.getPlayer() != null ? context.getPlayer().getYRot() : 0.0f;
+            float yaw = context.getRotation();
             hexapod.moveTo(x, y, z, yaw, 0.0f);
             hexapod.setYHeadRot(yaw);
 

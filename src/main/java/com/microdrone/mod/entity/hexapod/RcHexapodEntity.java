@@ -346,10 +346,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // 前進・後退の物理推進力 (Throttle: モデルの正面 LF/RF 方向に推進)
             if (Math.abs(fwd) > 0.05f) {
-                float yRotRad = this.getYRot() * Mth.DEG_TO_RAD;
+                float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
                 double speed = fwd * 0.085; // 推進速度 (約 1.7 m/s)
-                double mx = -Math.sin(yRotRad) * speed;
-                double mz = -Math.cos(yRotRad) * speed;
+                double mx = -Math.sin(bodyYawRad) * speed;
+                double mz = Math.cos(bodyYawRad) * speed;
                 this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
             }
         }
@@ -405,10 +405,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
      * 各脚のモデルオフセットに基づきワールド座標を計算し、地面レイキャストを実行
      */
     private void updateLegPhysicsAndRaycasts() {
-        // GeckoLibモデルの描画回転 (180.0F - yRot) と100%一致させる
-        float renderYawRad = (180.0f - this.getYRot()) * Mth.DEG_TO_RAD;
-        double cosYaw = Math.cos(renderYawRad);
-        double sinYaw = Math.sin(renderYawRad);
+        // レンダラーの描画回転 (-yRot) と100%一致させる
+        float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
+        double cosYaw = Math.cos(bodyYawRad);
+        double sinYaw = Math.sin(bodyYawRad);
 
         Vec3 bodyPos = this.position();
 
@@ -483,28 +483,29 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             };
 
             // Hipの展開角度 (RcHexapodGeoModelのボーン回転角と100%一致)
-            float totalHipYawDeg = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
+            float totalHipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
             float hipYawRad = totalHipYawDeg * Mth.DEG_TO_RAD;
             double cosHip = Math.cos(hipYawRad);
             double sinHip = Math.sin(hipYawRad);
 
             // Hipからの関節スパン (Blockbenchモデル寸法に完全吸着)
             double sideSign = type.isLeftSide() ? -1.0 : 1.0;
+            double zSpreadSign = type.isLeftSide() ? 1.0 : -1.0; // 左右とも前脚は+Z(前)、後脚は-Z(後)へ外向き展開
             double upperSpanX = 2.0 * BLOCK_SCALE;
             double lowerSpanX = 7.2 * BLOCK_SCALE; // 膝位置微調整
             double lowerSpanY = 4.3 * BLOCK_SCALE;
             double tipSpanX = 12.6 * BLOCK_SCALE;  // 足先位置微調整
             double tipSpanY = -10.05682 * BLOCK_SCALE;
 
-            // 各関節のローカル座標 (Blockbench基準)
+            // 各関節のローカル座標 (Blockbench基準: 前後外側へ綺麗にハの字展開)
             double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
-            double uLocZ = localHipZ + (upperSpanX * sinHip);
+            double uLocZ = localHipZ + zSpreadSign * (upperSpanX * sinHip);
             double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
             double lLocY = localHipY + lowerSpanY;
-            double lLocZ = localHipZ + (lowerSpanX * sinHip);
+            double lLocZ = localHipZ + zSpreadSign * (lowerSpanX * sinHip);
             double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
             double tLocY = localHipY + tipSpanY;
-            double tLocZ = localHipZ + (tipSpanX * sinHip);
+            double tLocZ = localHipZ + zSpreadSign * (tipSpanX * sinHip);
 
             // ローカル座標の保存
             leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
