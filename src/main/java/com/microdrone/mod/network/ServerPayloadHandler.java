@@ -326,4 +326,25 @@ public class ServerPayloadHandler {
             }
         });
     }
+
+    public static void handleCourseRecorder(CourseRecorderPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) {
+                var be = player.level().getBlockEntity(payload.pos());
+                if (be instanceof com.microdrone.mod.block.road.CourseRecorderBlockEntity recorder) {
+                    recorder.setCourseName(payload.courseName());
+                    recorder.setScanRadius(payload.scanRadius());
+                    recorder.setChanged();
+
+                    if (payload.action() == 1) {
+                        // スキャン＆設計図保存
+                        recorder.scanAndRecordCourse(player);
+                    } else if (payload.action() == 2) {
+                        // コース召喚（GUIで設定されたトンネル自動採掘＆防壁フラグ、および回転ステップを渡す）
+                        recorder.spawnCourse(player, payload.autoExcavate(), payload.rotationSteps());
+                    }
+                }
+            }
+        });
+    }
 }

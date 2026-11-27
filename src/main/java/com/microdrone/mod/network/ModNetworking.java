@@ -71,6 +71,13 @@ public class ModNetworking {
                 ServerPayloadHandler::handleUpdatePitTires
         );
 
+        // クライアント -> サーバー (コースレコーダー操作・設定同期)
+        registrar.playToServer(
+                CourseRecorderPayload.TYPE,
+                CourseRecorderPayload.STREAM_CODEC,
+                ServerPayloadHandler::handleCourseRecorder
+        );
+
         // サーバー -> クライアント (操縦状態通知)
         registrar.playToClient(
                 DronePilotStatePayload.TYPE,

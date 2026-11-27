@@ -44,6 +44,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.VERTICAL_LOOP_ITEM.get());
                         output.accept(ModItems.ROAD_START_ITEM.get());
                         output.accept(ModItems.ROAD_END_ITEM.get());
+                        output.accept(ModItems.COURSE_RECORDER_ITEM.get());
                         output.accept(ModItems.DECAL_TABLE_ITEM.get());
                         output.accept(ModItems.RC_WORKBENCH_ITEM.get());
                         output.accept(ModItems.RC_RACK_ITEM.get());

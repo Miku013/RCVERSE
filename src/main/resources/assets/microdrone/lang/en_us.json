@@ -380,5 +380,11 @@
   "gui.microdrone.pit_station.spec_drift": "Drift Slide",
   "gui.microdrone.pit_station.spec_allweather": "Offroad / Ice",
   "chat.microdrone.pit_station.saved": "§b[RC Pit]§r Tire setup saved to vehicle!",
-  "chat.microdrone.pit_station.saved_and_taken": "§a[RC Pit]§r Tire setup applied and vehicle retrieved!"
+  "chat.microdrone.pit_station.saved_and_taken": "§a[RC Pit]§r Tire setup applied and vehicle retrieved!",
+  "block.microdrone.course_recorder": "Course Recorder",
+  "item.microdrone.course_recorder": "Course Recorder",
+  "tooltip.microdrone.course_recorder_desc_1": "Relative Marker Scanner & Course Blueprint Console",
+  "tooltip.microdrone.course_recorder_desc_2": "Right-Click: Open console GUI to scan, save blueprints, or spawn courses",
+  "tooltip.microdrone.course_recorder_desc_3": "★ Auto-rotates entire course with block facing! Supports 90° angle offsets in GUI",
+  "tooltip.microdrone.course_recorder_desc_4": "★ Auto-excavates tunnels through mountains/underground & seals water/gravel hazards!"
 }

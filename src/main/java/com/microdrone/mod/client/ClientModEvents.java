@@ -89,6 +89,7 @@ public class ClientModEvents {
         event.registerBlockEntityRenderer(ModBlockEntities.RC_RACK_BE.get(), com.microdrone.mod.client.renderer.RcRackBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.RC_SHOWCASE_BE.get(), com.microdrone.mod.client.renderer.RcShowcaseBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.RC_PIT_STATION.get(), com.microdrone.mod.client.renderer.RcPitStationBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.COURSE_RECORDER_BE.get(), com.microdrone.mod.client.renderer.CourseRecorderBlockEntityRenderer::new);
     }
 
     private static void registerMenuScreens(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) {

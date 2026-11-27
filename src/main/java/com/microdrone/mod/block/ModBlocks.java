@@ -138,6 +138,14 @@ public class ModBlocks {
                     .strength(2.5f, 3.5f)
                     .noOcclusion()));
 
+    // コースレコードブロック（マーカー・道路設定相対記録＆自動召喚装置）
+    public static final DeferredBlock<com.microdrone.mod.block.road.CourseRecorderBlock> COURSE_RECORDER = BLOCKS.register("course_recorder",
+            () -> new com.microdrone.mod.block.road.CourseRecorderBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .strength(2.0f, 3.0f)
+                    .lightLevel(state -> 5)
+                    .noOcclusion()));
+
     public static void register(IEventBus eventBus) {
         BLOCKS.register(eventBus);
     }

@@ -402,5 +402,11 @@
   "gui.microdrone.pit_station.spec_drift": "ドリフト性 (Slide)",
   "gui.microdrone.pit_station.spec_allweather": "走破性 (Offroad/Ice)",
   "chat.microdrone.pit_station.saved": "§b[RCピット]§r タイヤセッティングを保存しました！",
-  "chat.microdrone.pit_station.saved_and_taken": "§a[RCピット]§r タイヤセッティングを適用し、マシンを回収しました！"
+  "chat.microdrone.pit_station.saved_and_taken": "§a[RCピット]§r タイヤセッティングを適用し、マシンを回収しました！",
+  "block.microdrone.course_recorder": "コースレコーダー (道路記録＆召喚装置)",
+  "item.microdrone.course_recorder": "コースレコーダー (道路記録＆召喚装置)",
+  "tooltip.microdrone.course_recorder_desc_1": "コース相対座標スキャナー & 自動召喚コンソール",
+  "tooltip.microdrone.course_recorder_desc_2": "右クリック: 専用コンソールGUIを開き、スキャン記録・保存・コース召喚を実行",
+  "tooltip.microdrone.course_recorder_desc_3": "★ ブロックの向きに合わせてコース全体が自動回転！GUIで90°ごとの角度変更も可能",
+  "tooltip.microdrone.course_recorder_desc_4": "★ 召喚時に山や地下を自動採掘してトンネル化＆水流・砂利を安全シーリング！"
 }
