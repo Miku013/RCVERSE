@@ -535,13 +535,15 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double tipSpanY = -10.05682 * BLOCK_SCALE;
 
             // 各関節のローカル座標 (BlockbenchおよびRcHexapodGeoModelのボーン回転と100%完全同期)
+            // 足先および膝の上下リフト (currentUpperPitch) をレイキャスト骨格にも完全反映
+            double liftY = (leg.currentUpperPitch / 25.0) * HexapodGait.DEFAULT_STEP_HEIGHT;
             double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
             double uLocZ = localHipZ + zSign * (upperSpanX * sinHip);
             double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
-            double lLocY = localHipY + lowerSpanY;
+            double lLocY = localHipY + lowerSpanY + liftY * 0.5;
             double lLocZ = localHipZ + zSign * (lowerSpanX * sinHip);
             double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
-            double tLocY = localHipY + tipSpanY;
+            double tLocY = localHipY + tipSpanY + liftY;
             double tLocZ = localHipZ + zSign * (tipSpanX * sinHip);
 
             // ローカル座標の保存
