@@ -280,21 +280,38 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // ワールド座標へのYaw回転変換
             leg.worldHipPos = transformLocalToWorld(bodyPos, localHipX, localHipY, localHipZ, cosYaw, sinYaw);
 
-            // Upperピボット (Hipから外側に2ユニット)
-            double localUpperX = (type.isLeftSide() ? -10.0 : 10.0) * BLOCK_SCALE;
-            leg.worldUpperPos = transformLocalToWorld(bodyPos, localUpperX, localHipY, localZByHipYaw(localHipZ, type), cosYaw, sinYaw);
+            // Hipの展開角度 (ベースハの字角度 + 現在のスイング差分)
+            float totalHipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
+            float hipYawRad = (type.isLeftSide() ? totalHipYawDeg : -totalHipYawDeg) * Mth.DEG_TO_RAD;
+            double cosHip = Math.cos(hipYawRad);
+            double sinHip = Math.sin(hipYawRad);
 
-            // Lowerピボット (膝: X=±14.24, Y=14.25)
-            double localLowerX = (type.isLeftSide() ? -14.24 : 14.24) * BLOCK_SCALE;
-            double localLowerY = 14.25 * BLOCK_SCALE;
-            leg.worldLowerPos = transformLocalToWorld(bodyPos, localLowerX, localLowerY, localZByHipYaw(localHipZ, type), cosYaw, sinYaw);
+            // Hipからの関節スパン (Blockbenchモデル寸法)
+            double sideSign = type.isLeftSide() ? -1.0 : 1.0;
+            double upperSpanX = 2.0 * BLOCK_SCALE;
+            double lowerSpanX = 6.24264 * BLOCK_SCALE;
+            double lowerSpanY = 4.25685 * BLOCK_SCALE;
+            double tipSpanX = 10.97062 * BLOCK_SCALE;
+            double tipSpanY = -10.05682 * BLOCK_SCALE;
 
-            // Tipピボット (足先: X=±19.0, Y=0.0)
-            double localTipX = (type.isLeftSide() ? -19.0 : 19.0) * BLOCK_SCALE;
-            double localTipY = 0.0;
-            leg.worldTipPos = transformLocalToWorld(bodyPos, localTipX, localTipY, localZByHipYaw(localHipZ, type), cosYaw, sinYaw);
+            // Upperピボット (Hipから展開角方向に張り出し)
+            double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
+            double uLocZ = localHipZ + (upperSpanX * sinHip);
+            leg.worldUpperPos = transformLocalToWorld(bodyPos, uLocX, localHipY, uLocZ, cosYaw, sinYaw);
 
-            // レイキャスト実行 (足先X, Zの真上+1.5mから下方向3.0mへ探索)
+            // Lowerピボット (膝)
+            double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
+            double lLocY = localHipY + lowerSpanY;
+            double lLocZ = localHipZ + (lowerSpanX * sinHip);
+            leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, cosYaw, sinYaw);
+
+            // Tipピボット (足先)
+            double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
+            double tLocY = localHipY + tipSpanY;
+            double tLocZ = localHipZ + (tipSpanX * sinHip);
+            leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, cosYaw, sinYaw);
+
+            // レイキャスト実行 (足先の真上+0.5mから下方向2.0mへ探索)
             double castX = leg.worldTipPos.x;
             double castZ = leg.worldTipPos.z;
             double startY = leg.worldHipPos.y + 0.5;
@@ -317,102 +334,59 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // -------------------------------------------------------------
             float fwd = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_FORWARD) : this.inputForward;
             float str = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_STEER) : this.inputSteer;
-            HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str);
-
-            // 歩行ステップオフセットを車体Yawに合わせてワールドベクトルへ変換
-            double stepOffX = step.localOffset().x * cosYaw - step.localOffset().z * sinYaw;
-            double stepOffY = step.localOffset().y;
-            double stepOffZ = step.localOffset().x * sinYaw + step.localOffset().z * cosYaw;
-            Vec3 stepWorldVec = new Vec3(stepOffX, stepOffY, stepOffZ);
-
-            Vec3 targetFootPos;
+            boolean isMoving = Math.max(Math.abs(fwd), Math.abs(str)) > 0.05f;
 
             if (isIkTestMode() && type == LegType.LF) {
                 // 単脚テストモード時: 左前脚(LF)を正弦波で上下・前後にテストスイング
                 double time = this.tickCount * 0.15;
-                double waveY = Math.sin(time) * 0.25;
-                double waveZ = Math.cos(time) * 0.30;
-                targetFootPos = leg.worldTipPos.add(0, waveY, waveZ);
+                leg.targetHipYaw = (float) (Math.sin(time) * 25.0);
+                leg.targetUpperPitch = (float) (Math.cos(time) * 20.0);
+                leg.targetLowerPitch = (float) (-Math.sin(time) * 20.0);
                 leg.state = LegState.SWING;
                 leg.isReachable = true;
-            } else if (Math.max(Math.abs(fwd), Math.abs(str)) > 0.05f) {
+            } else if (isMoving) {
                 // プロポ操縦による歩行中 (トライポッドゲイト)
-                if (step.state() == LegState.SWING) {
-                    // 遊脚スイング: 足を持ち上げて前方に振り出す
-                    targetFootPos = leg.worldTipPos.add(stepWorldVec);
-                    leg.state = LegState.SWING;
-                    leg.isReachable = true;
-                } else {
-                    // 接地スタンス: 地面を踏みしめて車体を推進
-                    Vec3 basePos = leg.isGrounded ? leg.groundHitPos : leg.worldTipPos;
-                    targetFootPos = basePos.add(stepOffX, 0, stepOffZ);
-                    leg.state = LegState.STANCE;
-                    leg.isReachable = true;
-                }
-            } else if (isTerrainAdaptMode() || leg.isGrounded) {
-                // 地形接地モード時、または接地可能な場合: 地面接地点に足先を吸着
-                if (leg.isGrounded) {
-                    targetFootPos = leg.groundHitPos;
-                    // Hipピボットから接地点までの距離を判定 (最大リーチ制限)
-                    double distToGround = targetFootPos.distanceTo(leg.worldHipPos);
-                    if (distToGround <= HexapodIK.MAX_REACH && distToGround >= HexapodIK.MIN_REACH) {
-                        leg.state = LegState.STANCE;
-                        leg.isReachable = true;
-                    } else {
-                        // リーチ限界外（届かないか近すぎる）
-                        leg.state = LegState.SEARCHING;
-                        leg.isReachable = false;
-                        targetFootPos = leg.worldTipPos; // 基準姿勢で保持
-                    }
-                } else {
-                    // 崖・穴等で地面が見つからない場合
-                    targetFootPos = leg.worldTipPos;
-                    leg.state = LegState.ERROR;
-                    leg.isReachable = false;
-                }
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str);
+                leg.state = step.state();
+                leg.isReachable = true;
+
+                // スイング・スタンスのストロークを関節角度の差分へ直接変換
+                // Z前後移動 ➜ Hip ヨー角スイング (±20度)
+                double zStroke = step.localOffset().z;
+                float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
+                leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
+
+                // Y上下移動 ➜ Upper ピッチ角リフトアップ (足上げ)
+                double yLift = step.localOffset().y;
+                float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
+                leg.targetUpperPitch = liftPitch;
+                leg.targetLowerPitch = -liftPitch * 0.8f;
+
+            } else if (isTerrainAdaptMode() && leg.isGrounded) {
+                // 地形接地適応時: 地面の高低差に応じて脚を自然に屈伸
+                double heightDiff = leg.groundHitPos.y - (bodyPos.y);
+                // 基準高さ (-0.625m) からのズレ
+                double deltaY = heightDiff - (-0.625);
+                float pitchAdjust = (float) (deltaY * 35.0);
+                leg.targetHipYaw = 0.0f;
+                leg.targetUpperPitch = Mth.clamp(pitchAdjust, -30.0f, 30.0f);
+                leg.targetLowerPitch = Mth.clamp(-pitchAdjust * 0.8f, -30.0f, 30.0f);
+                leg.state = LegState.STANCE;
+                leg.isReachable = true;
             } else {
-                // 空中または通常静止時
-                targetFootPos = leg.worldTipPos;
+                // 通常静止時: Blockbenchの美しい初期ハの字ポーズを100%維持 (角度差分ゼロ)
+                leg.targetHipYaw = 0.0f;
+                leg.targetUpperPitch = 0.0f;
+                leg.targetLowerPitch = 0.0f;
                 leg.state = LegState.STANCE;
                 leg.isReachable = true;
             }
 
-            leg.targetTipPos = targetFootPos;
-
-            // 足先位置の滑らかな追従補間 (Lerpダンピング)
-            if (leg.currentFootWorldPos == null || leg.currentFootWorldPos.equals(Vec3.ZERO)) {
-                leg.currentFootWorldPos = targetFootPos;
-            } else {
-                leg.currentFootWorldPos = leg.currentFootWorldPos.lerp(targetFootPos, 0.4);
-            }
-
-            // ワールド追従座標から車体ローカルオフセット (Hip原点相対) への逆変換
-            Vec3 hipRelWorld = leg.currentFootWorldPos.subtract(leg.worldHipPos);
-            // 車体のYaw回転を打ち消してローカルオフセットを取得
-            double localX = hipRelWorld.x * cosYaw + hipRelWorld.z * sinYaw;
-            double localY = hipRelWorld.y;
-            double localZ = -hipRelWorld.x * sinYaw + hipRelWorld.z * cosYaw;
-
-            // 2リンクIKエンジンで3関節の角度を逆算
-            HexapodIK.IKResult ik = HexapodIK.solve(type, new Vec3(localX, localY, localZ));
-            leg.targetHipYaw = ik.hipYawDeg();
-            leg.targetUpperPitch = ik.upperPitchDeg();
-            leg.targetLowerPitch = ik.lowerPitchDeg();
-
             // 滑らかな関節角度の補間 (Lerp)
-            leg.currentHipYaw += (leg.targetHipYaw - leg.currentHipYaw) * 0.40f;
-            leg.currentUpperPitch += (leg.targetUpperPitch - leg.currentUpperPitch) * 0.40f;
-            leg.currentLowerPitch += (leg.targetLowerPitch - leg.currentLowerPitch) * 0.40f;
+            leg.currentHipYaw += (leg.targetHipYaw - leg.currentHipYaw) * 0.35f;
+            leg.currentUpperPitch += (leg.targetUpperPitch - leg.currentUpperPitch) * 0.35f;
+            leg.currentLowerPitch += (leg.targetLowerPitch - leg.currentLowerPitch) * 0.35f;
         }
-    }
-
-    private double localZByHipYaw(double baseZ, LegType type) {
-        // ハの字展開によるZオフセット (前脚は前方+Z, 後脚は後方-Z)
-        return switch (type) {
-            case LF, RF -> baseZ + 0.15;
-            case LM, RM -> baseZ;
-            case LR, RR -> baseZ - 0.15;
-        };
     }
 
     private Vec3 transformLocalToWorld(Vec3 origin, double lx, double ly, double lz, double cosYaw, double sinYaw) {
