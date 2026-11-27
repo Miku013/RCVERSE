@@ -75,6 +75,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.RC_PLANE.get(), RcPlaneGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_BOAT.get(), RcBoatGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_SUBMARINE.get(), RcSubmarineGeoRenderer::new);
+        event.registerEntityRenderer(ModEntities.RC_HEXAPOD.get(), com.microdrone.mod.client.renderer.hexapod.RcHexapodRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_PILOT_DUMMY.get(), RcPilotDummyRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.DRONE_CHARGER_BE.get(), DroneChargerBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.TEST_PIVOT_BE.get(), TestPivotBlockEntityRenderer::new);
