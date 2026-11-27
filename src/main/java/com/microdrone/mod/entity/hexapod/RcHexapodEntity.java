@@ -343,8 +343,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 this.walkPhase -= 1.0f;
             }
 
-            // 車体旋回 (Steering: Aキー(str > 0)で左旋回、Dキー(str < 0)で右旋回)
-            float newYaw = this.getYRot() - str * 2.5f;
+            // 車体旋回 (Steering: Dキー(str < 0)で右旋回、Aキー(str > 0)で左旋回)
+            // 他RC全車両と統一: Dキーでyaw減少 -> (180-yaw)増加 -> 時計回り(右旋回)
+            float newYaw = this.getYRot() + str * 2.5f;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 
@@ -382,9 +383,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double localForward = dx * (-sinYaw) + dz * cosYaw;
             double localStrafe = dx * cosYaw + dz * sinYaw;
 
-            // 回転方向の判定
+            // 回転方向の判定 (yaw減少 -> 180-yaw増加 -> 右旋回/時計回り)
             float deltaYaw = Mth.wrapDegrees(this.getYRot() - this.yRotO);
-            String turnDir = (deltaYaw > 0.05f) ? "RIGHT(右旋回/時計回り)" : (deltaYaw < -0.05f) ? "LEFT(左旋回/反時計回り)" : "STRAIGHT(直進)";
+            String turnDir = (deltaYaw < -0.05f) ? "RIGHT(右旋回/時計回り)" : (deltaYaw > 0.05f) ? "LEFT(左旋回/反時計回り)" : "STRAIGHT(直進)";
 
             // 入力キーの表示
             String keyDesc = String.format("%s%s",
