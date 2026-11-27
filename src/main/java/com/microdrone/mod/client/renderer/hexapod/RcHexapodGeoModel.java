@@ -52,9 +52,8 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + スイング差分)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルベースハの字角度 (初期開き角は外側展開、歩行スイングは前進時に前方へ振り抜くよう符号を同期)
-                float totalYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
-                hipBone.setRotY(totalYawDeg * Mth.DEG_TO_RAD);
+                // モデルのHipボーン回転 (GeckoLib 4では初期ポーズに加算されるため、歩行スイング差分のみを反映)
+                hipBone.setRotY(leg.currentHipYaw * Mth.DEG_TO_RAD);
             }
 
             // 2. Upperボーン (Z軸回転: 上下リフト差分 - 左脚は負回転でリフト、右脚は正回転でリフト)
