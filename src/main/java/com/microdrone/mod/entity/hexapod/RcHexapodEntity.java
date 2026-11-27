@@ -343,7 +343,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // 車体旋回 (Steering: Aキーで左旋回、Dキーで右旋回)
-            float newYaw = this.getYRot() - str * 2.5f;
+            float newYaw = this.getYRot() + str * 2.5f;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 

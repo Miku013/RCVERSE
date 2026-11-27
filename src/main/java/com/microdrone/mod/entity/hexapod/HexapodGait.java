@@ -49,13 +49,13 @@ public class HexapodGait {
         legPhase = legPhase - (float) Math.floor(legPhase); // 0.0f 〜 1.0f に正規化
 
         // 左右の旋回を加味した前後駆動係数 (左右独立ドライブ)
-        // 左旋回 (steering < 0): 左側後退・右側前進
-        // 右旋回 (steering > 0): 左側前進・右側後退
+        // 左旋回 (steering > 0 / Aキー): 左側後退・右側前進
+        // 右旋回 (steering < 0 / Dキー): 左側前進・右側後退
         double driveDir;
         if (type.isLeftSide()) {
-            driveDir = throttle + (steering * 0.8);
-        } else {
             driveDir = throttle - (steering * 0.8);
+        } else {
+            driveDir = throttle + (steering * 0.8);
         }
         driveDir = Mth.clamp(driveDir, -1.0, 1.0);
 
