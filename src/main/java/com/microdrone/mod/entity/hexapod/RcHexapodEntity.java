@@ -512,8 +512,6 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.currentLowerPitch += (leg.targetLowerPitch - leg.currentLowerPitch) * 0.35f;
 
             // 2. モデル上のHipピボットローカル座標 (Blockbench基準: X, Y, Z)
-            // LF: [-8, 10, 5], LM: [-8, 10, -1], LR: [-8, 10, -7]
-            // RF: [8, 10, 5],  RM: [8, 10, -1],  RR: [8, 10, -7]
             double localHipX = (type.isLeftSide() ? -8.0 : 8.0) * BLOCK_SCALE;
             double localHipY = 10.0 * BLOCK_SCALE;
             double localHipZ = switch (type) {
@@ -522,32 +520,34 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 case LR, RR -> -7.0 * BLOCK_SCALE;
             };
 
-            // Hipの展開角度 (RcHexapodGeoModelのボーン回転角と100%完全同一)
-            float totalYawDeg = -(type.getBaseSpreadAngle() - leg.currentHipYaw);
-            float hipYawRad = totalYawDeg * Mth.DEG_TO_RAD;
-            double cosHip = Math.cos(hipYawRad);
-            double sinHip = Math.sin(hipYawRad);
-
-            // Hipからの関節スパン (Blockbenchモデル寸法に完全吸着)
+            // Hipからの未回転相対スパン (Blockbench geo.jsonのボーンピボット寸法に完全準拠)
             double sideSign = type.isLeftSide() ? -1.0 : 1.0;
-            double zSign = type.isLeftSide() ? 1.0 : -1.0; // 左脚は +sinHip で前(+Z)、右脚は -sinHip で前(+Z) に完全同期
-            double upperSpanX = 2.0 * BLOCK_SCALE;
-            double lowerSpanX = 7.2 * BLOCK_SCALE; // 膝位置微調整
-            double lowerSpanY = 4.3 * BLOCK_SCALE;
-            double tipSpanX = 12.6 * BLOCK_SCALE;  // 足先位置微調整
-            double tipSpanY = -10.05682 * BLOCK_SCALE;
+            double upperDx = sideSign * 2.0 * BLOCK_SCALE;
+            double lowerDx = sideSign * 6.24264 * BLOCK_SCALE;
+            double lowerDy = 4.25685 * BLOCK_SCALE;
+            double tipDx = sideSign * 10.97062 * BLOCK_SCALE;
+            double tipDy = -10.05682 * BLOCK_SCALE;
 
-            // 各関節のローカル座標 (BlockbenchおよびRcHexapodGeoModelのボーン回転と100%完全同期)
-            // 足先および膝の上下リフト (currentUpperPitch) をレイキャスト骨格にも完全反映
+            // Hipの総ヨー角 (RcHexapodGeoModelのボーン回転角と100%完全同一)
+            // Blockbenchモデルのハの字展開と歩行スイングを同一の回転数式で完全同期
+            double totalYawRad = -(type.getBaseSpreadAngle() - leg.currentHipYaw) * Mth.DEG_TO_RAD;
+            double cosYaw = Math.cos(totalYawRad);
+            double sinYaw = Math.sin(totalYawRad);
+
+            // 上下リフト (足上げ) の反映
             double liftY = (leg.currentUpperPitch / 25.0) * HexapodGait.DEFAULT_STEP_HEIGHT;
-            double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
-            double uLocZ = localHipZ + zSign * (upperSpanX * sinHip);
-            double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
-            double lLocY = localHipY + lowerSpanY + liftY * 0.5;
-            double lLocZ = localHipZ + zSign * (lowerSpanX * sinHip);
-            double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
-            double tLocY = localHipY + tipSpanY + liftY;
-            double tLocZ = localHipZ + zSign * (tipSpanX * sinHip);
+
+            // 各関節のローカル座標 (BlockbenchボーンのY軸回転行列 rx = dx*cos, rz = dx*sin に100%完全同期)
+            double uLocX = localHipX + upperDx * cosYaw;
+            double uLocZ = localHipZ + upperDx * sinYaw;
+
+            double lLocX = localHipX + lowerDx * cosYaw;
+            double lLocY = localHipY + lowerDy + liftY * 0.5;
+            double lLocZ = localHipZ + lowerDx * sinYaw;
+
+            double tLocX = localHipX + tipDx * cosYaw;
+            double tLocY = localHipY + tipDy + liftY;
+            double tLocZ = localHipZ + tipDx * sinYaw;
 
             // ローカル座標の保存
             leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
