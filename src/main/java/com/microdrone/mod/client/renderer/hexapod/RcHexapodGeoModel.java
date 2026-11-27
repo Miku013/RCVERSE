@@ -47,24 +47,31 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             HexapodLeg leg = animatable.getLeg(type);
             if (leg == null) continue;
 
-            // 1. Hipボーン (ヨー回転: 水平スイング)
+            // 1. Hipボーン (Y軸回転: 水平ヨー軸スイング)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデル初期角度（前脚+30°, 後脚-30°等）に現在のアニメーション角度を加算
+                // モデルベースハの字角度に、スイング差分角を加算
                 float hipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
                 hipBone.setRotY(hipYawDeg * Mth.DEG_TO_RAD);
             }
 
-            // 2. Upperボーン (ピッチ回転: 上下リフト)
+            // 2. Upperボーン (★Z軸回転★: 上下リフト)
+            // 脚は横(X軸)に伸びているため、上下に曲がる関節軸はZ軸！
             GeoBone upperBone = this.getAnimationProcessor().getBone(type.getUpperBoneName());
             if (upperBone != null) {
-                upperBone.setRotX(leg.currentUpperPitch * Mth.DEG_TO_RAD);
+                // 左脚は+Z回転で上方リフト、右脚は-Z回転で上方リフト
+                float rotZ = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
+                upperBone.setRotZ(rotZ);
+                upperBone.setRotX(0.0f); // X軸のねじれを完全防止
             }
 
-            // 3. Lowerボーン (膝ピッチ回転: 屈伸)
+            // 3. Lowerボーン (★Z軸回転★: 膝屈伸)
             GeoBone lowerBone = this.getAnimationProcessor().getBone(type.getLowerBoneName());
             if (lowerBone != null) {
-                lowerBone.setRotX(leg.currentLowerPitch * Mth.DEG_TO_RAD);
+                // 左脚は+Z回転で伸長、右脚は-Z回転で伸長
+                float rotZ = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
+                lowerBone.setRotZ(rotZ);
+                lowerBone.setRotX(0.0f); // X軸のねじれを完全防止
             }
         }
     }

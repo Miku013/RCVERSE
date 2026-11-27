@@ -44,8 +44,8 @@ public class HexapodLeg {
 
     public HexapodLeg(LegType type) {
         this.type = type;
-        this.currentHipYaw = type.getBaseSpreadAngle();
-        this.targetHipYaw = type.getBaseSpreadAngle();
+        this.currentHipYaw = 0.0f; // ベース角度からのスイング差分角 (初期値 0)
+        this.targetHipYaw = 0.0f;
     }
 
     public LegType getType() {

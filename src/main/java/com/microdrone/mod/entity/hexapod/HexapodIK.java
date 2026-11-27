@@ -46,10 +46,12 @@ public class HexapodIK {
         double dy = targetOffset.y; // 垂直オフセット (Hipピボットから下はマイナス)
         double dz = targetOffset.z;
 
-        // 1. Hip ヨー角 (水平面 XZ での振り角)
-        // 初期ハの字展開角 (30°等) を考慮した前方/後方スイング角
+        // 1. Hip ヨー角 (水平面 XZ での振り角: レスト展開角からのスイング差分)
         double rawYawRad = Math.atan2(dz, dx);
-        float hipYawDeg = (float) (rawYawRad * Mth.RAD_TO_DEG);
+        float rawYawDeg = (float) (rawYawRad * Mth.RAD_TO_DEG);
+        // ベースハの字角度 (LF: 30, LM: 0, LR: -30) を差し引いた差分スイング角
+        float baseSpread = type.getBaseSpreadAngle();
+        float hipYawDeg = rawYawDeg - (type.isLeftSide() ? baseSpread : -baseSpread);
 
         // 2. 水平到達距離の計算
         double rTotal = Math.sqrt(dx * dx + dz * dz);
@@ -94,12 +96,6 @@ public class HexapodIK {
         // 初期レスト角 -70° との差分
         double lowerAngleRad = Math.PI - beta;
         float lowerPitchDeg = (float) ((Math.toRadians(70.0) - lowerAngleRad) * Mth.RAD_TO_DEG);
-
-        // 左右対称性のピッチ符号調整
-        if (!type.isLeftSide()) {
-            upperPitchDeg = -upperPitchDeg;
-            lowerPitchDeg = -lowerPitchDeg;
-        }
 
         // 関節の可動範囲制限 (安全リミッター)
         upperPitchDeg = Mth.clamp(upperPitchDeg, -50.0f, 50.0f);
