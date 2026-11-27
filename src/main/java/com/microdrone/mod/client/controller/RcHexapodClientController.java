@@ -19,10 +19,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class RcHexapodClientController implements RcVehicleClientController {
 
     private RcViewMode viewMode = RcViewMode.GROUND;
+    private float smoothCamYaw = 0.0f;
+    private float smoothCamPitch = 0.0f;
+    private boolean isCameraInitialized = false;
 
     @Override
     public void onStart(Entity vehicle, LocalPlayer player, double startX, double startY, double startZ) {
         viewMode = RcViewMode.GROUND;
+        isCameraInitialized = false;
         if (player != null) {
             player.setInvisible(false);
             Minecraft.getInstance().setCameraEntity(player);
@@ -33,6 +37,7 @@ public class RcHexapodClientController implements RcVehicleClientController {
 
     @Override
     public void onStop(Entity vehicle, LocalPlayer player) {
+        isCameraInitialized = false;
         if (player != null) {
             player.setInvisible(false);
             Minecraft.getInstance().setCameraEntity(player);
@@ -84,9 +89,9 @@ public class RcHexapodClientController implements RcVehicleClientController {
         float mousePitch = mc.player.getXRot();
 
         if (viewMode == RcViewMode.GROUND) {
-            // 地上プロポ視点: 操縦者から機体を注視
+            // 地上プロポ視点: 操縦者から機体を滑らかに注視追尾 (ステディカム補間)
             double entX = Mth.lerp(partialTick, hexapod.xOld, hexapod.getX());
-            double entY = Mth.lerp(partialTick, hexapod.yOld, hexapod.getY()) + 0.3;
+            double entY = Mth.lerp(partialTick, hexapod.yOld, hexapod.getY()) + 0.35;
             double entZ = Mth.lerp(partialTick, hexapod.zOld, hexapod.getZ());
             double eyeX = mc.player.getX();
             double eyeY = mc.player.getEyeY();
@@ -98,10 +103,20 @@ public class RcHexapodClientController implements RcVehicleClientController {
             float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
             float targetPitch = (float) (-(Mth.atan2(dy, distXZ) * (180.0 / Math.PI)));
 
-            event.setYaw(targetYaw);
-            event.setPitch(targetPitch);
+            if (!isCameraInitialized) {
+                smoothCamYaw = targetYaw;
+                smoothCamPitch = targetPitch;
+                isCameraInitialized = true;
+            } else {
+                // 滑らかな角度補間 (0.22f): 微振動やガタつきを吸収し、ステディカムのように追尾
+                smoothCamYaw = Mth.rotLerp(0.22f, smoothCamYaw, targetYaw);
+                smoothCamPitch = Mth.lerp(0.22f, smoothCamPitch, targetPitch);
+            }
+
+            event.setYaw(smoothCamYaw);
+            event.setPitch(smoothCamPitch);
         } else {
-            // チェイス視点: 機体後方追従
+            // チェイス視点: 機体後方追従 (マウスによる自由な見回し + 車体振動の吸収)
             event.setYaw(mouseYaw);
             event.setPitch(mousePitch);
         }

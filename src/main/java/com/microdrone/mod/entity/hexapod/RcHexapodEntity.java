@@ -364,12 +364,20 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         this.inputForward *= 0.80f;
         this.inputSteer *= 0.80f;
 
-        // 簡易重力
-        if (!this.isNoGravity() && !this.onGround()) {
+        // 6脚の各関節位置計算とレイキャスト（常時更新）
+        updateLegPhysicsAndRaycasts();
+
+        // 地形接地適応および移動時の車体高さサスペンション制御 (moveの直前に速度として滑らかに付与)
+        if (isTerrainAdaptMode() || moveMagnitude > 0.05f) {
+            applyBodyHeightSuspension();
+        } else if (!this.isNoGravity() && !this.onGround()) {
+            // 静止時かつ空中の場合の簡易重力
             this.setDeltaMovement(this.getDeltaMovement().add(0, -0.04, 0));
         }
+
+        // 物理移動の実行 (setPosを使わずmoveのみで移動することで、補間が滑らかになり画面のガタつきを完全排除)
         this.move(MoverType.SELF, this.getDeltaMovement());
-        this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
+        this.setDeltaMovement(this.getDeltaMovement().multiply(0.80, 0.75, 0.80));
 
         // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (0.25秒間隔)
         if (moveMagnitude > 0.05f && this.tickCount % 5 == 0) {
@@ -402,20 +410,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     turnDir,
                     String.format("%.1f", -this.getYRot()));
         }
-
-        // 6脚の各関節位置計算とレイキャスト（常時更新）
-        updateLegPhysicsAndRaycasts();
-
-        // 地形適応時: 接地している脚の平均高さから車体高さを微調整（サスペンション安定化）
-        if ((isTerrainAdaptMode() || moveMagnitude > 0.05f) && !this.level().isClientSide()) {
-            stabilizeBodyHeight();
-        }
     }
 
     /**
-     * 接地している脚の平均接地Y座標に基づいて車体高さを安定化
+     * 接地している脚の平均接地Y座標に基づいて車体高さを安定化 (サスペンション制御)
+     * setPosによるパケットテレポートワープを完全排除し、move()の速度ベクトルで滑らかに追従
      */
-    private void stabilizeBodyHeight() {
+    private void applyBodyHeightSuspension() {
         double totalGroundY = 0;
         int groundedCount = 0;
         for (HexapodLeg leg : legs) {
@@ -432,9 +433,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double currentY = this.getY();
             double diffY = targetBodyY - currentY;
 
-            // 急激なワープを防ぎ、毎tick 15% ずつ滑らかにサスペンション吸着
-            if (Math.abs(diffY) > 0.01 && Math.abs(diffY) < 1.0) {
-                this.setPos(this.getX(), currentY + diffY * 0.15, this.getZ());
+            // 仮想エアサスペンション: 高さ差分に応じた滑らかな垂直速度をmove直前に付与
+            if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
+                double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
+                Vec3 cur = this.getDeltaMovement();
+                this.setDeltaMovement(cur.x, springSpeed, cur.z);
             }
         }
     }
