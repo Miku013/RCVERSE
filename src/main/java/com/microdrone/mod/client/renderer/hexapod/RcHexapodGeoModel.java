@@ -52,8 +52,8 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + スイング差分)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルベースハの字角度 (Blockbench初期ポーズ LF:+30, LR:-30, RF:-30, RR:+30 に完全一致)
-                float totalYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
+                // モデルベースハの字角度 (符号を反転して外側へ綺麗にハの字展開)
+                float totalYawDeg = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
                 hipBone.setRotY(totalYawDeg * Mth.DEG_TO_RAD);
             }
 
