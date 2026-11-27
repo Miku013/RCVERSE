@@ -530,7 +530,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // Hipからの関節スパン (Blockbenchモデル寸法に完全吸着)
             double sideSign = type.isLeftSide() ? -1.0 : 1.0;
-            double zSign = type.isLeftSide() ? -1.0 : 1.0; // 左側は -sinHip で前(+Z)、右側は +sinHip で前(+Z)
+            double zSign = type.isLeftSide() ? 1.0 : -1.0; // 左脚は +sinHip で前(+Z)、右脚は -sinHip で前(+Z) に完全同期
             double upperSpanX = 2.0 * BLOCK_SCALE;
             double lowerSpanX = 7.2 * BLOCK_SCALE; // 膝位置微調整
             double lowerSpanY = 4.3 * BLOCK_SCALE;
