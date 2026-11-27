@@ -37,6 +37,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     private static final EntityDataAccessor<Boolean> DATA_DEBUG_MODE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.BOOLEAN);
 
+    // 単脚IKテストモードフラグ (クライアント同期)
+    private static final EntityDataAccessor<Boolean> DATA_IK_TEST_MODE =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.BOOLEAN);
+
     // 操縦者UUID同期
     private static final EntityDataAccessor<String> DATA_PILOT_UUID =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.STRING);
@@ -63,6 +67,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_DEBUG_MODE, true); // 初期状態はデバッグ表示ON（開発確認用）
+        builder.define(DATA_IK_TEST_MODE, false);
         builder.define(DATA_PILOT_UUID, "");
     }
 
@@ -72,6 +77,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
     public void setDebugMode(boolean debug) {
         this.entityData.set(DATA_DEBUG_MODE, debug);
+    }
+
+    public boolean isIkTestMode() {
+        return this.entityData.get(DATA_IK_TEST_MODE);
+    }
+
+    public void setIkTestMode(boolean test) {
+        this.entityData.set(DATA_IK_TEST_MODE, test);
     }
 
     public HexapodLeg[] getLegs() {
@@ -86,10 +99,19 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (!this.level().isClientSide() && hand == InteractionHand.MAIN_HAND) {
             if (player.isShiftKeyDown()) {
-                // スニーク右クリックでデバッグ表示のON/OFF切り替え
-                boolean newDebug = !isDebugMode();
-                setDebugMode(newDebug);
-                player.displayClientMessage(Component.literal("§6[多脚戦車] デバッグ表示: " + (newDebug ? "§a有効 (ON)" : "§7無効 (OFF)")), true);
+                // スニーク右クリックでモード切り替え: 通常 ➜ デバッグ描画 ➜ 単脚IKテスト ➜ 通常
+                if (!isDebugMode()) {
+                    setDebugMode(true);
+                    setIkTestMode(false);
+                    player.displayClientMessage(Component.literal("§6[多脚戦車] §aデバッグ表示: ON (静止骨格・レイキャスト表示)"), true);
+                } else if (!isIkTestMode()) {
+                    setIkTestMode(true);
+                    player.displayClientMessage(Component.literal("§6[多脚戦車] §e単脚IKテスト動作: ON (左前脚がサイン波で可動)"), true);
+                } else {
+                    setDebugMode(false);
+                    setIkTestMode(false);
+                    player.displayClientMessage(Component.literal("§6[多脚戦車] §7デバッグ表示: OFF"), true);
+                }
                 return InteractionResult.SUCCESS;
             }
         }
@@ -174,6 +196,44 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.isGrounded = false;
                 leg.state = LegState.ERROR;
             }
+
+            // -------------------------------------------------------------
+            // フェーズ 3: IK (逆運動学) による目標関節角度の逆算
+            // -------------------------------------------------------------
+            Vec3 targetFootPos;
+            if (isIkTestMode() && type == LegType.LF) {
+                // 単脚テストモード時: 左前脚(LF)を正弦波で上下・前後にテストスイング
+                double time = (this.tickCount + (this.level().isClientSide() ? 0 : 0)) * 0.15;
+                double waveY = Math.sin(time) * 0.25;       // 上下に ±0.25m
+                double waveZ = Math.cos(time) * 0.30;       // 前後に ±0.30m
+                targetFootPos = leg.worldTipPos.add(0, waveY, waveZ);
+                leg.state = LegState.SWING; // 移動中
+            } else if (leg.isGrounded) {
+                // 通常時: 地面接地点を目標とする
+                targetFootPos = leg.groundHitPos;
+            } else {
+                // 接地できない場合: 初期足先位置
+                targetFootPos = leg.worldTipPos;
+            }
+            leg.targetTipPos = targetFootPos;
+
+            // ワールド目標座標から車体ローカルオフセット (Hip原点相対) への逆変換
+            Vec3 hipRelWorld = targetFootPos.subtract(leg.worldHipPos);
+            // 車体のYaw回転を打ち消してローカルオフセットを取得
+            double localX = hipRelWorld.x * cosYaw + hipRelWorld.z * sinYaw;
+            double localY = hipRelWorld.y;
+            double localZ = -hipRelWorld.x * sinYaw + hipRelWorld.z * cosYaw;
+
+            // 2リンクIKエンジンで3関節の角度を逆算
+            HexapodIK.IKResult ik = HexapodIK.solve(type, new Vec3(localX, localY, localZ));
+            leg.targetHipYaw = ik.hipYawDeg();
+            leg.targetUpperPitch = ik.upperPitchDeg();
+            leg.targetLowerPitch = ik.lowerPitchDeg();
+
+            // 滑らかな関節角度の補間 (Lerp)
+            leg.currentHipYaw += (leg.targetHipYaw - leg.currentHipYaw) * 0.35f;
+            leg.currentUpperPitch += (leg.targetUpperPitch - leg.currentUpperPitch) * 0.35f;
+            leg.currentLowerPitch += (leg.targetLowerPitch - leg.currentLowerPitch) * 0.35f;
         }
     }
 
