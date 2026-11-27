@@ -1,5 +1,6 @@
 package com.microdrone.mod.client.controller;
 
+import com.microdrone.mod.MicroDroneMod;
 import com.microdrone.mod.entity.hexapod.RcHexapodEntity;
 import com.microdrone.mod.network.DroneControlPayload;
 import net.minecraft.client.CameraType;
@@ -53,6 +54,12 @@ public class RcHexapodClientController implements RcVehicleClientController {
 
         float mouseYaw = player.getYRot();
         float mousePitch = player.getXRot();
+
+        if (Math.max(Math.abs(input.forward()), Math.abs(input.strafe())) > 0.05f && player.tickCount % 5 == 0) {
+            MicroDroneMod.LOGGER.info("[HEXAPOD CLIENT INPUT] Keys: [Fwd: {}, Strafe: {}] (A=Left+, D=Right-) | PlayerYaw: {}° | VehicleYaw: {}°",
+                    String.format("%.2f", input.forward()), String.format("%.2f", input.strafe()),
+                    String.format("%.1f", mouseYaw), String.format("%.1f", hexapod.getYRot()));
+        }
 
         // サーバーへ操作パケットを送信
         PacketDistributor.sendToServer(new DroneControlPayload(

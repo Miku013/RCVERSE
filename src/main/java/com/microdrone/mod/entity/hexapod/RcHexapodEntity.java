@@ -1,5 +1,6 @@
 package com.microdrone.mod.entity.hexapod;
 
+import com.microdrone.mod.MicroDroneMod;
 import com.microdrone.mod.entity.ModEntities;
 import com.microdrone.mod.entity.RcControllable;
 import com.microdrone.mod.entity.RcVehicleManager;
@@ -367,6 +368,38 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
         this.move(MoverType.SELF, this.getDeltaMovement());
         this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
+
+        // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (0.25秒間隔)
+        if (moveMagnitude > 0.05f && this.tickCount % 5 == 0) {
+            double dx = this.getX() - this.xOld;
+            double dy = this.getY() - this.yOld;
+            double dz = this.getZ() - this.zOld;
+
+            // 機体ローカル基準の相対移動 (前進方向と横移動方向)
+            float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
+            double cosYaw = Math.cos(bodyYawRad);
+            double sinYaw = Math.sin(bodyYawRad);
+            double localForward = dx * (-sinYaw) + dz * cosYaw;
+            double localStrafe = dx * cosYaw + dz * sinYaw;
+
+            // 回転方向の判定
+            float deltaYaw = Mth.wrapDegrees(this.getYRot() - this.yRotO);
+            String turnDir = (deltaYaw > 0.05f) ? "RIGHT(右旋回/時計回り)" : (deltaYaw < -0.05f) ? "LEFT(左旋回/反時計回り)" : "STRAIGHT(直進)";
+
+            // 入力キーの表示
+            String keyDesc = String.format("%s%s",
+                    fwd > 0.1f ? "W[前進] " : fwd < -0.1f ? "S[後退] " : "",
+                    str > 0.1f ? "A[左旋回] " : str < -0.1f ? "D[右旋回] " : "");
+
+            MicroDroneMod.LOGGER.info("[HEXAPOD TELEMETRY] Keys: [{}] (fwd={}, str={}) | RelMove: World(dx={}, dy={}, dz={}), Local(Fwd={}, Str={}) | Rotation: CurrentYaw={}°, DeltaYaw={}° -> {} | ModelRenderYaw={}°",
+                    keyDesc.isEmpty() ? "NONE" : keyDesc.trim(),
+                    String.format("%.2f", fwd), String.format("%.2f", str),
+                    String.format("%.3f", dx), String.format("%.3f", dy), String.format("%.3f", dz),
+                    String.format("%.3f", localForward), String.format("%.3f", localStrafe),
+                    String.format("%.1f", this.getYRot()), String.format("%.2f", deltaYaw),
+                    turnDir,
+                    String.format("%.1f", 180.0F - this.getYRot()));
+        }
 
         // 6脚の各関節位置計算とレイキャスト（常時更新）
         updateLegPhysicsAndRaycasts();
