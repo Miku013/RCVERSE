@@ -28,6 +28,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import com.mojang.math.Axis;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import net.neoforged.neoforge.network.PacketDistributor;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -405,10 +408,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
      * 各脚のモデルオフセットに基づきワールド座標を計算し、地面レイキャストを実行
      */
     private void updateLegPhysicsAndRaycasts() {
-        // レンダラーの描画回転 (-yRot) と100%一致させる
-        float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
-        double cosYaw = Math.cos(bodyYawRad);
-        double sinYaw = Math.sin(bodyYawRad);
+        // モデルの描画回転行列 (Axis.YP.rotationDegrees(180.0F - yRot)) と100%同一の基準を使用
+        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(180.0F - this.getYRot()));
 
         Vec3 bodyPos = this.position();
 
@@ -513,11 +514,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.localLowerPos = new Vec3(lLocX, lLocY, lLocZ);
             leg.localTipPos = new Vec3(tLocX, tLocY, tLocZ);
 
-            // ワールド座標へのYaw回転変換 (GeckoLibの描画位置とミリ単位で完全合致)
-            leg.worldHipPos = transformLocalToWorld(bodyPos, localHipX, localHipY, localHipZ, cosYaw, sinYaw);
-            leg.worldUpperPos = transformLocalToWorld(bodyPos, uLocX, localHipY, uLocZ, cosYaw, sinYaw);
-            leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, cosYaw, sinYaw);
-            leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, cosYaw, sinYaw);
+            // ワールド座標への回転変換 (モデルの描画回転行列と100%完全合致)
+            leg.worldHipPos = transformLocalToWorld(bodyPos, localHipX, localHipY, localHipZ, rotMat);
+            leg.worldUpperPos = transformLocalToWorld(bodyPos, uLocX, localHipY, uLocZ, rotMat);
+            leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, rotMat);
+            leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, rotMat);
 
             // 3. 動的足先位置からのレイキャスト実行
             double castX = leg.worldTipPos.x;
@@ -539,11 +540,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
     }
 
-    private Vec3 transformLocalToWorld(Vec3 origin, double lx, double ly, double lz, double cosYaw, double sinYaw) {
-        double wx = origin.x + (lx * cosYaw - lz * sinYaw);
-        double wy = origin.y + ly;
-        double wz = origin.z + (lx * sinYaw + lz * cosYaw);
-        return new Vec3(wx, wy, wz);
+    private Vec3 transformLocalToWorld(Vec3 origin, double lx, double ly, double lz, Matrix4f rotMat) {
+        Vector3f v = new Vector3f((float) lx, (float) ly, (float) lz);
+        rotMat.transformPosition(v);
+        return new Vec3(origin.x + v.x, origin.y + v.y, origin.z + v.z);
     }
 
     // -------------------------------------------------------------
