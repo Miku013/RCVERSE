@@ -343,18 +343,19 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 this.walkPhase -= 1.0f;
             }
 
-            // 車体旋回 (Steering: Dキー(str < 0)で右旋回、Aキー(str > 0)で左旋回)
-            // 他RC全車両と統一: Dキーでyaw減少 -> (180-yaw)増加 -> 時計回り(右旋回)
-            float newYaw = this.getYRot() + str * 2.5f;
+            // 車体旋回 (Steering: Aキー(str > 0)で左旋回/反時計回り、Dキー(str < 0)で右旋回/時計回り)
+            // 描画角度(180-yaw)において反時計回りは角度増加となるため、newYaw = yaw - str * 2.5f
+            float newYaw = this.getYRot() - str * 2.5f;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 
             // 前進・後退の物理推進力 (Throttle: モデルの正面 LF/RF 方向に推進)
+            // モデル正面(LF/RF)は描画回転(180-yaw)適用時、ワールドの (sin(yaw), 0, -cos(yaw)) を向く
             if (Math.abs(fwd) > 0.05f) {
-                float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
+                float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
                 double speed = fwd * 0.085; // 推進速度 (約 1.7 m/s)
-                double mx = -Math.sin(bodyYawRad) * speed;
-                double mz = Math.cos(bodyYawRad) * speed;
+                double mx = Math.sin(yawRad) * speed;
+                double mz = -Math.cos(yawRad) * speed;
                 this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
             }
         }
@@ -376,16 +377,16 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double dy = this.getY() - this.yOld;
             double dz = this.getZ() - this.zOld;
 
-            // 機体ローカル基準の相対移動 (前進方向と横移動方向)
-            float bodyYawRad = -this.getYRot() * Mth.DEG_TO_RAD;
-            double cosYaw = Math.cos(bodyYawRad);
-            double sinYaw = Math.sin(bodyYawRad);
-            double localForward = dx * (-sinYaw) + dz * cosYaw;
+            // 機体正面(LF/RF)基準の相対移動 (前進方向と横移動方向)
+            float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
+            double cosYaw = Math.cos(yawRad);
+            double sinYaw = Math.sin(yawRad);
+            double localForward = dx * sinYaw - dz * cosYaw;
             double localStrafe = dx * cosYaw + dz * sinYaw;
 
-            // 回転方向の判定 (yaw減少 -> 180-yaw増加 -> 右旋回/時計回り)
+            // 回転方向の判定 (yaw減少 -> 180-yaw増加 -> 左旋回/反時計回り)
             float deltaYaw = Mth.wrapDegrees(this.getYRot() - this.yRotO);
-            String turnDir = (deltaYaw < -0.05f) ? "RIGHT(右旋回/時計回り)" : (deltaYaw > 0.05f) ? "LEFT(左旋回/反時計回り)" : "STRAIGHT(直進)";
+            String turnDir = (deltaYaw < -0.05f) ? "LEFT(左旋回/反時計回り)" : (deltaYaw > 0.05f) ? "RIGHT(右旋回/時計回り)" : "STRAIGHT(直進)";
 
             // 入力キーの表示
             String keyDesc = String.format("%s%s",
