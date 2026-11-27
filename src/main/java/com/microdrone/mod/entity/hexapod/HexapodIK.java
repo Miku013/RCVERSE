@@ -14,6 +14,10 @@ public class HexapodIK {
     public static final double L2_FEMUR = 6.0 / 16.0;  // Upper ➜ Lower 大腿部長 (0.375m)
     public static final double L3_TIBIA = 15.0 / 16.0; // Lower ➜ Tip 下腿部・脛長 (0.9375m)
 
+    // 脚の物理的可動リーチ限界 (メートル単位)
+    public static final double MAX_REACH = (2.0 + 6.0 + 15.0) / 16.0; // 1.4375m
+    public static final double MIN_REACH = (15.0 - 6.0) / 16.0;        // 0.5625m
+
     // レストポーズ時の足先ローカル座標 (Blockbench初期立ち姿勢基準)
     // X=±19.0/16, Y=0.0/16, Zは脚タイプ依存
     public static final double REST_FOOT_X = 19.0 / 16.0;

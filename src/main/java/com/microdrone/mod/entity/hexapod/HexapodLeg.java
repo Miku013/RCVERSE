@@ -29,8 +29,12 @@ public class HexapodLeg {
     public Vec3 worldLowerPos = Vec3.ZERO;
     public Vec3 worldTipPos = Vec3.ZERO;
 
-    // 足先の目標ワールド座標
+    // 足先の目標ワールド座標および現在の追従ワールド座標
     public Vec3 targetTipPos = Vec3.ZERO;
+    public Vec3 currentFootWorldPos = Vec3.ZERO;
+
+    // 接地リーチ限界判定
+    public boolean isReachable = true;
 
     // レイキャスト情報
     public Vec3 raycastStart = Vec3.ZERO;
