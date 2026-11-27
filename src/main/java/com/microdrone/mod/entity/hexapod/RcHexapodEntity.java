@@ -477,10 +477,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.isReachable = true;
 
                 // スイング・スタンスのストロークを関節角度の差分へ直接変換
-                // 前進時に足を上げて前へ踏み出し、接地時に後ろへ蹴り出すよう符号を同期
+                // 前進時に足を前(+Z)へ振り出すため、左脚は+swingYaw、右脚は-swingYaw
                 double zStroke = step.localOffset().z;
                 float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
-                leg.targetHipYaw = type.isLeftSide() ? -swingYaw : swingYaw;
+                leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
 
                 // Y上下移動 ➜ Upper ピッチ角リフトアップ (足上げ)
                 double yLift = step.localOffset().y;
@@ -530,24 +530,24 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // Hipの総ヨー角 (RcHexapodGeoModelのボーン回転角と100%完全同一)
             // Blockbenchモデルのハの字展開と歩行スイングを同一の回転数式で完全同期
-            double totalYawRad = -(type.getBaseSpreadAngle() - leg.currentHipYaw) * Mth.DEG_TO_RAD;
+            double totalYawRad = (type.getBaseSpreadAngle() + leg.currentHipYaw) * Mth.DEG_TO_RAD;
             double cosYaw = Math.cos(totalYawRad);
             double sinYaw = Math.sin(totalYawRad);
 
             // 上下リフト (足上げ) の反映
             double liftY = (leg.currentUpperPitch / 25.0) * HexapodGait.DEFAULT_STEP_HEIGHT;
 
-            // 各関節のローカル座標 (BlockbenchボーンのY軸回転行列 rx = dx*cos, rz = dx*sin に100%完全同期)
+            // 各関節のローカル座標 (BlockbenchボーンのY軸回転行列 rx = dx*cos, rz = -dx*sin に100%完全同期)
             double uLocX = localHipX + upperDx * cosYaw;
-            double uLocZ = localHipZ + upperDx * sinYaw;
+            double uLocZ = localHipZ - upperDx * sinYaw;
 
             double lLocX = localHipX + lowerDx * cosYaw;
             double lLocY = localHipY + lowerDy + liftY * 0.5;
-            double lLocZ = localHipZ + lowerDx * sinYaw;
+            double lLocZ = localHipZ - lowerDx * sinYaw;
 
             double tLocX = localHipX + tipDx * cosYaw;
             double tLocY = localHipY + tipDy + liftY;
-            double tLocZ = localHipZ + tipDx * sinYaw;
+            double tLocZ = localHipZ - tipDx * sinYaw;
 
             // ローカル座標の保存
             leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
