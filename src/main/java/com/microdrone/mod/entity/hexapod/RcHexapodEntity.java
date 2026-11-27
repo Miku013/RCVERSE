@@ -344,18 +344,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // 車体旋回 (Steering: Aキー(str > 0)で左旋回/反時計回り、Dキー(str < 0)で右旋回/時計回り)
-            // 描画角度(180-yaw)において反時計回りは角度増加となるため、newYaw = yaw - str * 2.5f
+            // 描画角度(-yaw)において反時計回りは角度増加となるため、newYaw = yaw - str * 2.5f
             float newYaw = this.getYRot() - str * 2.5f;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 
             // 前進・後退の物理推進力 (Throttle: モデルの正面 LF/RF 方向に推進)
-            // モデル正面(LF/RF)は描画回転(180-yaw)適用時、ワールドの (sin(yaw), 0, -cos(yaw)) を向く
+            // モデル正面(LF/RF)は描画回転(-yaw)適用時、ワールドの (-sin(yaw), 0, cos(yaw)) を向く
             if (Math.abs(fwd) > 0.05f) {
                 float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
                 double speed = fwd * 0.085; // 推進速度 (約 1.7 m/s)
-                double mx = Math.sin(yawRad) * speed;
-                double mz = -Math.cos(yawRad) * speed;
+                double mx = -Math.sin(yawRad) * speed;
+                double mz = Math.cos(yawRad) * speed;
                 this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
             }
         }
@@ -381,10 +381,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
             double cosYaw = Math.cos(yawRad);
             double sinYaw = Math.sin(yawRad);
-            double localForward = dx * sinYaw - dz * cosYaw;
+            double localForward = dx * (-sinYaw) + dz * cosYaw;
             double localStrafe = dx * cosYaw + dz * sinYaw;
 
-            // 回転方向の判定 (yaw減少 -> 180-yaw増加 -> 左旋回/反時計回り)
+            // 回転方向の判定 (yaw減少 -> -yaw増加 -> 左旋回/反時計回り)
             float deltaYaw = Mth.wrapDegrees(this.getYRot() - this.yRotO);
             String turnDir = (deltaYaw < -0.05f) ? "LEFT(左旋回/反時計回り)" : (deltaYaw > 0.05f) ? "RIGHT(右旋回/時計回り)" : "STRAIGHT(直進)";
 
@@ -400,7 +400,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     String.format("%.3f", localForward), String.format("%.3f", localStrafe),
                     String.format("%.1f", this.getYRot()), String.format("%.2f", deltaYaw),
                     turnDir,
-                    String.format("%.1f", 180.0F - this.getYRot()));
+                    String.format("%.1f", -this.getYRot()));
         }
 
         // 6脚の各関節位置計算とレイキャスト（常時更新）
@@ -443,8 +443,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
      * 各脚のモデルオフセットに基づきワールド座標を計算し、地面レイキャストを実行
      */
     private void updateLegPhysicsAndRaycasts() {
-        // モデルの描画回転行列 (Axis.YP.rotationDegrees(180.0F - yRot)) と100%同一の基準を使用
-        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(180.0F - this.getYRot()));
+        // モデルの描画回転行列 (Axis.YP.rotationDegrees(-yRot)) と100%同一の基準を使用
+        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(-this.getYRot()));
 
         Vec3 bodyPos = this.position();
 
