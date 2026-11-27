@@ -23,7 +23,13 @@ public class HexapodLeg {
     // 動作状態
     public LegState state = LegState.SEARCHING;
 
-    // ワールド座標 (デバッグ描画およびIK計算用)
+    // ローカル座標 (車体原点相対・デバッグ描画用)
+    public Vec3 localHipPos = Vec3.ZERO;
+    public Vec3 localUpperPos = Vec3.ZERO;
+    public Vec3 localLowerPos = Vec3.ZERO;
+    public Vec3 localTipPos = Vec3.ZERO;
+
+    // ワールド座標 (レイキャストおよび物理計算用)
     public Vec3 worldHipPos = Vec3.ZERO;
     public Vec3 worldUpperPos = Vec3.ZERO;
     public Vec3 worldLowerPos = Vec3.ZERO;

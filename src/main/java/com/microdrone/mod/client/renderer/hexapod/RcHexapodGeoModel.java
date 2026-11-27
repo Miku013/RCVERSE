@@ -43,35 +43,33 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
         super.setCustomAnimations(animatable, instanceId, animationState);
 
         // 6本の脚のボーン角度を反映
+        // 注意: GeckoLib 4では setRot はモデルの初期回転(initialSnapshot)に加算されるため、
+        // 静止時は 0.0f (差分ゼロ) を渡すことで Blockbench の美しい初期ハの字ポーズが100%維持される。
         for (LegType type : LegType.values()) {
             HexapodLeg leg = animatable.getLeg(type);
             if (leg == null) continue;
 
-            // 1. Hipボーン (Y軸回転: 水平ヨー軸スイング)
+            // 1. Hipボーン (Y軸回転: 水平ヨー軸スイング差分)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルベースハの字角度に、スイング差分角を加算
-                float hipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
-                hipBone.setRotY(hipYawDeg * Mth.DEG_TO_RAD);
+                // ベース角を加算せず、歩行スイングの差分角(currentHipYaw)のみを適用
+                hipBone.setRotY(leg.currentHipYaw * Mth.DEG_TO_RAD);
             }
 
-            // 2. Upperボーン (★Z軸回転★: 上下リフト)
-            // 脚は横(X軸)に伸びているため、上下に曲がる関節軸はZ軸！
+            // 2. Upperボーン (Z軸回転: 上下リフト差分)
             GeoBone upperBone = this.getAnimationProcessor().getBone(type.getUpperBoneName());
             if (upperBone != null) {
-                // 左脚は+Z回転で上方リフト、右脚は-Z回転で上方リフト
                 float rotZ = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
                 upperBone.setRotZ(rotZ);
-                upperBone.setRotX(0.0f); // X軸のねじれを完全防止
+                upperBone.setRotX(0.0f);
             }
 
-            // 3. Lowerボーン (★Z軸回転★: 膝屈伸)
+            // 3. Lowerボーン (Z軸回転: 膝屈伸差分)
             GeoBone lowerBone = this.getAnimationProcessor().getBone(type.getLowerBoneName());
             if (lowerBone != null) {
-                // 左脚は+Z回転で伸長、右脚は-Z回転で伸長
                 float rotZ = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
                 lowerBone.setRotZ(rotZ);
-                lowerBone.setRotX(0.0f); // X軸のねじれを完全防止
+                lowerBone.setRotX(0.0f);
             }
         }
     }

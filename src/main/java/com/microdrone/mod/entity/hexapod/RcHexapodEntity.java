@@ -277,9 +277,6 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 case LR, RR -> -7.0 * BLOCK_SCALE;
             };
 
-            // ワールド座標へのYaw回転変換
-            leg.worldHipPos = transformLocalToWorld(bodyPos, localHipX, localHipY, localHipZ, cosYaw, sinYaw);
-
             // Hipの展開角度 (ベースハの字角度 + 現在のスイング差分)
             float totalHipYawDeg = type.getBaseSpreadAngle() + leg.currentHipYaw;
             float hipYawRad = (type.isLeftSide() ? totalHipYawDeg : -totalHipYawDeg) * Mth.DEG_TO_RAD;
@@ -294,21 +291,26 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double tipSpanX = 10.97062 * BLOCK_SCALE;
             double tipSpanY = -10.05682 * BLOCK_SCALE;
 
-            // Upperピボット (Hipから展開角方向に張り出し)
+            // 各関節のローカル座標 (Blockbench基準)
             double uLocX = localHipX + sideSign * (upperSpanX * cosHip);
             double uLocZ = localHipZ + (upperSpanX * sinHip);
-            leg.worldUpperPos = transformLocalToWorld(bodyPos, uLocX, localHipY, uLocZ, cosYaw, sinYaw);
-
-            // Lowerピボット (膝)
             double lLocX = localHipX + sideSign * (lowerSpanX * cosHip);
             double lLocY = localHipY + lowerSpanY;
             double lLocZ = localHipZ + (lowerSpanX * sinHip);
-            leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, cosYaw, sinYaw);
-
-            // Tipピボット (足先)
             double tLocX = localHipX + sideSign * (tipSpanX * cosHip);
             double tLocY = localHipY + tipSpanY;
             double tLocZ = localHipZ + (tipSpanX * sinHip);
+
+            // ローカル座標の保存 (デバッグ描画用: PoseStack内で直接描画)
+            leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
+            leg.localUpperPos = new Vec3(uLocX, localHipY, uLocZ);
+            leg.localLowerPos = new Vec3(lLocX, lLocY, lLocZ);
+            leg.localTipPos = new Vec3(tLocX, tLocY, tLocZ);
+
+            // ワールド座標へのYaw回転変換 (レイキャスト・物理用)
+            leg.worldHipPos = transformLocalToWorld(bodyPos, localHipX, localHipY, localHipZ, cosYaw, sinYaw);
+            leg.worldUpperPos = transformLocalToWorld(bodyPos, uLocX, localHipY, uLocZ, cosYaw, sinYaw);
+            leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, cosYaw, sinYaw);
             leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, cosYaw, sinYaw);
 
             // レイキャスト実行 (足先の真上+0.5mから下方向2.0mへ探索)

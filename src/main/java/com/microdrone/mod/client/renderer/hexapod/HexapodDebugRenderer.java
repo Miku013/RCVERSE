@@ -57,13 +57,12 @@ public class HexapodDebugRenderer {
             float b = st.getBlue();
             float alpha = 0.95f;
 
-            // エンティティ相対座標に変換
-            Vec3 rHip = leg.worldHipPos.subtract(entityPos);
-            Vec3 rUpper = leg.worldUpperPos.subtract(entityPos);
-            Vec3 rLower = leg.worldLowerPos.subtract(entityPos);
-            Vec3 rTip = leg.worldTipPos.subtract(entityPos);
-            Vec3 rCastStart = leg.raycastStart.subtract(entityPos);
-            Vec3 rHit = leg.groundHitPos.subtract(entityPos);
+            // PoseStackはすでにエンティティのYaw角で回転しているため、
+            // ローカル座標をそのまま直接使用することで二重回転・角度ズレを根絶！
+            Vec3 rHip = leg.localHipPos;
+            Vec3 rUpper = leg.localUpperPos;
+            Vec3 rLower = leg.localLowerPos;
+            Vec3 rTip = leg.localTipPos;
 
             // 1. 関節間の骨格ライン (Hip ➜ Upper ➜ Lower ➜ Tip)
             line(pose, consumer, rHip, rUpper, r, g, b, alpha);
@@ -76,8 +75,9 @@ public class HexapodDebugRenderer {
             renderBox(pose, consumer, rLower, 0.035f, 0.2f, 0.8f, 1.0f, 0.9f);    // Lower (膝): 水色
             renderBox(pose, consumer, rTip, 0.05f, r, g, b, 1.0f);                 // Tip (足先): 状態色
 
-            // 3. レイキャスト探索線 (開始点 ➜ 接地点)
-            // 点線風に細い線で描画
+            // 3. レイキャスト探索線 (足先の上方 +0.5m ➜ 接地面)
+            Vec3 rCastStart = rTip.add(0, 0.5, 0);
+            Vec3 rHit = new Vec3(rTip.x, leg.groundHitPos.y - entityPos.y, rTip.z);
             line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.5f);
             // 接地点マーカー (クロスヘア十字)
             renderCrosshair(pose, consumer, rHit, 0.08f, r, g, b, 1.0f);
