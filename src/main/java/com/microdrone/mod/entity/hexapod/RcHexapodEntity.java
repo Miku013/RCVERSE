@@ -112,6 +112,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         return 1.0f; // 多脚歩行による1ブロック段差の踏破
     }
 
+    @Override
+    public boolean isPickable() {
+        return !this.isRemoved(); // プレイヤーの視線レイキャスト＆右クリックを確実に受領！
+    }
+
     public RcHexapodEntity(Level level, double x, double y, double z) {
         this(ModEntities.RC_HEXAPOD.get(), level);
         this.setPos(x, y, z);
@@ -194,6 +199,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (level().isClientSide) return InteractionResult.SUCCESS;
 
         ItemStack held = player.getItemInHand(hand);
+
+        // 0. プロポを持っていれば直接操縦開始 (または操縦終了)
+        if (held.getItem() instanceof com.microdrone.mod.item.DroneControllerItem) {
+            if (player instanceof ServerPlayer sp) {
+                if (isPilotedBy(sp)) {
+                    stopPiloting(sp);
+                } else if (!isPiloted()) {
+                    startPiloting(sp);
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
 
         // A. スニーク右クリック
         if (player.isShiftKeyDown()) {
@@ -553,7 +570,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     @Override
     public boolean startPiloting(ServerPlayer player) {
         if (this.pilotUUID != null) return false;
-        if (!hasBattery() || getBatteryRemaining() <= 0) {
+        boolean creative = player.getAbilities().instabuild;
+        if (!creative && (!hasBattery() || getBatteryRemaining() <= 0)) {
             player.sendSystemMessage(Component.translatable("message.microdrone.no_battery"));
             return false;
         }
