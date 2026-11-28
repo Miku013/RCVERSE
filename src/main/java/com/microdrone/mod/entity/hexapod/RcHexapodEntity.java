@@ -428,8 +428,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         if (groundedCount >= 3) {
             double avgGroundY = totalGroundY / groundedCount;
-            // 基準車体高さ: 接地面から +0.625m (10/16)
-            double targetBodyY = avgGroundY + 0.625;
+            // 基準車体高さ: 車体底面(足底)が接地面と一致するよう基準高さを適正化
+            double targetBodyY = avgGroundY;
             double currentY = this.getY();
             double diffY = targetBodyY - currentY;
 
@@ -499,7 +499,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             } else if (isTerrainAdaptMode() && leg.isGrounded) {
                 // 地形接地適応時: 地面の高低差に応じて脚を自然に屈伸
                 double heightDiff = leg.groundHitPos.y - (bodyPos.y);
-                double deltaY = heightDiff - (-0.625);
+                double deltaY = heightDiff;
                 float pitchAdjust = (float) (deltaY * 35.0);
                 leg.targetHipYaw = 0.0f;
                 leg.targetUpperPitch = Mth.clamp(pitchAdjust, -30.0f, 30.0f);
