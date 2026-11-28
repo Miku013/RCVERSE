@@ -59,6 +59,10 @@ public class HexapodLeg {
     // 地形認識解析結果 (TerrainAnalyzer)
     public TerrainResult terrainInfo = TerrainResult.NONE;
 
+    // 足場選択システム (FootPlacementPlanner) による候補地点と最適接地点
+    public Vec3 plannedFootPos = Vec3.ZERO;
+    public java.util.List<FootCandidate> candidates = new java.util.ArrayList<>();
+
     public HexapodLeg(LegType type) {
         this.type = type;
         this.currentHipYaw = 0.0f; // ベース角度からのスイング差分角 (初期値 0)

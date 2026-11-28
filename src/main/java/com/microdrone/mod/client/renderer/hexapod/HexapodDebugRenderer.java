@@ -94,6 +94,29 @@ public class HexapodDebugRenderer {
                     renderBox(pose, consumer, rObs, 0.04f, 1.0f, 0.2f, 0.2f, 0.9f);
                 }
             }
+
+            // 5. 足場選択候補地点の可視化 (FootPlacementPlanner連携: 緑=最適, 黄=条件悪, 赤=不可)
+            if (leg.candidates != null && !leg.candidates.isEmpty()) {
+                for (com.microdrone.mod.entity.hexapod.FootCandidate cand : leg.candidates) {
+                    Vec3 off = cand.localOffset();
+                    Vec3 cPos = rHit.add(off.x, off.y, off.z);
+
+                    if (cand.isBest()) {
+                        // 最適な接地候補: 鮮やかな緑 + 接続線
+                        renderBox(pose, consumer, cPos, 0.035f, 0.1f, 1.0f, 0.2f, 0.95f);
+                        line(pose, consumer, rHit, cPos, 0.1f, 1.0f, 0.2f, 0.7f);
+                    } else if (!cand.isWalkable()) {
+                        // 接地不可: 赤
+                        renderBox(pose, consumer, cPos, 0.025f, 1.0f, 0.1f, 0.1f, 0.8f);
+                    } else if (cand.score() < 65.0) {
+                        // 条件が悪い (傾斜・高低差大): 黄色
+                        renderBox(pose, consumer, cPos, 0.025f, 1.0f, 0.85f, 0.1f, 0.8f);
+                    } else {
+                        // 良好な候補: 薄い緑
+                        renderBox(pose, consumer, cPos, 0.025f, 0.4f, 0.9f, 0.4f, 0.6f);
+                    }
+                }
+            }
         }
     }
 

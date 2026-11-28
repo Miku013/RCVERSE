@@ -582,10 +582,15 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, rotMat);
             leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, rotMat);
 
-            // 3. 地形認識システム (TerrainAnalyzer) による足場・障害物・傾斜の高精度解析
+            // 3. 地形認識 (TerrainAnalyzer) と 足場選択プランナー (FootPlacementPlanner)
             Vec3 moveDir = this.getDeltaMovement();
             TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, leg.worldTipPos, moveDir);
             leg.terrainInfo = terrain;
+
+            // 周囲の複数候補地点の生成・スコアリング・最適足場計画 (FootPlacementPlanner)
+            FootPlacementPlanner.PlanResult plan = FootPlacementPlanner.planFootstep(this.level(), this, leg, leg.worldTipPos, moveDir);
+            leg.plannedFootPos = plan.chosenFootPos();
+            leg.candidates = plan.candidates();
 
             if (terrain.isWalkable()) {
                 leg.groundHitPos = terrain.hitPos();
