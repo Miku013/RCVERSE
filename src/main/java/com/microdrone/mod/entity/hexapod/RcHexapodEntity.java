@@ -64,6 +64,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     private static final EntityDataAccessor<Integer> DATA_GAIT_MODE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
 
+    // モデル歩行アニメーション位相オフセット (クライアント同期)
+    private static final EntityDataAccessor<Float> DATA_MODEL_PHASE_OFFSET =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
+
     // 操縦者UUID同期
     private static final EntityDataAccessor<String> DATA_PILOT_UUID =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.STRING);
@@ -146,6 +150,23 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_MOTOR_TIER, 0);
         builder.define(DATA_INSTALLED_MOTOR, ItemStack.EMPTY);
         builder.define(DATA_GAIT_MODE, GaitMode.TRIPOD.getId());
+        builder.define(DATA_MODEL_PHASE_OFFSET, 0.0f);
+    }
+
+    public float getModelPhaseOffset() {
+        return this.entityData.get(DATA_MODEL_PHASE_OFFSET);
+    }
+
+    public void setModelPhaseOffset(float offset) {
+        // -1.0f 〜 1.0f の範囲に正規化
+        float norm = offset % 1.0f;
+        this.entityData.set(DATA_MODEL_PHASE_OFFSET, norm);
+    }
+
+    public void adjustModelPhaseOffset(float delta) {
+        float current = getModelPhaseOffset();
+        float updated = (current + delta) % 1.0f;
+        setModelPhaseOffset(updated);
     }
 
     public GaitMode getGaitMode() {
@@ -273,6 +294,22 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 return InteractionResult.SUCCESS;
             }
 
+            // 金インゴット (Shift+右クリック): 位相オフセット -0.05f (遅らせる)
+            if (held.is(Items.GOLD_INGOT)) {
+                adjustModelPhaseOffset(-0.05f);
+                level().playSound(null, blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, 1.0f);
+                player.sendSystemMessage(Component.literal(String.format("§6[多脚戦車] §e位相オフセット(調整): §c%.3ff §7(周期比: %.1f%%)", getModelPhaseOffset(), getModelPhaseOffset() * 100.0f)));
+                return InteractionResult.SUCCESS;
+            }
+
+            // 銅インゴット (Shift+右クリック): 微調整 -0.01f (微遅らせる)
+            if (held.is(Items.COPPER_INGOT)) {
+                adjustModelPhaseOffset(-0.01f);
+                level().playSound(null, blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, 0.8f);
+                player.sendSystemMessage(Component.literal(String.format("§6[多脚戦車] §e位相オフセット(微調整): §c%.3ff §7(周期比: %.1f%%)", getModelPhaseOffset(), getModelPhaseOffset() * 100.0f)));
+                return InteractionResult.SUCCESS;
+            }
+
             // 操縦中でなければ機体回収（アイテム化）
             if (!isPiloted()) {
                 dropVehicle(player.getAbilities().instabuild);
@@ -306,7 +343,31 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             return InteractionResult.SUCCESS;
         }
 
-        // D. 手ぶら右クリック: バッテリー取り出し
+        // D. 金インゴット (通常右クリック): 位相オフセット +0.05f (進める)
+        if (held.is(Items.GOLD_INGOT)) {
+            adjustModelPhaseOffset(0.05f);
+            level().playSound(null, blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, 1.2f);
+            player.sendSystemMessage(Component.literal(String.format("§6[多脚戦車] §e位相オフセット(調整): §a%.3ff §7(周期比: %.1f%%)", getModelPhaseOffset(), getModelPhaseOffset() * 100.0f)));
+            return InteractionResult.SUCCESS;
+        }
+
+        // E. 銅インゴット (通常右クリック): 微調整 +0.01f (微進める)
+        if (held.is(Items.COPPER_INGOT)) {
+            adjustModelPhaseOffset(0.01f);
+            level().playSound(null, blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, 1.5f);
+            player.sendSystemMessage(Component.literal(String.format("§6[多脚戦車] §e位相オフセット(微調整): §a%.3ff §7(周期比: %.1f%%)", getModelPhaseOffset(), getModelPhaseOffset() * 100.0f)));
+            return InteractionResult.SUCCESS;
+        }
+
+        // F. アメジストの欠片: 位相オフセットリセット (0.0f)
+        if (held.is(Items.AMETHYST_SHARD)) {
+            setModelPhaseOffset(0.0f);
+            level().playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.0f);
+            player.sendSystemMessage(Component.literal("§6[多脚戦車] §b位相オフセットをリセットしました (0.000f)"));
+            return InteractionResult.SUCCESS;
+        }
+
+        // G. 手ぶら右クリック: バッテリー取り出し
         if (held.isEmpty() && !this.installedBattery.isEmpty()) {
             if (!player.getInventory().add(this.installedBattery)) {
                 level().addFreshEntity(new ItemEntity(level(), getX(), getY(), getZ(), this.installedBattery));
@@ -318,12 +379,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             return InteractionResult.SUCCESS;
         }
 
-        // E. 手ぶら右クリック: ステータス表示
+        // H. 手ぶら右クリック: ステータス表示
         if (held.isEmpty()) {
             String batInfo = hasBattery() ? "§a" + getBatteryRemaining() + " / " + getBatteryMax() + " Blocks" : "§c未装着";
             String motInfo = getMotorTier() > 0 ? "§bTier " + getMotorTier() : "§7標準";
             String modeInfo = "§e" + getGaitMode().getDisplayName();
-            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7モード: " + modeInfo + " §7/ バッテリー: " + batInfo + " §7/ モーター: " + motInfo + " §8(Shift+棒:デバッグ, Shift+鉄:歩行モード切替, Shift素手:回収)"));
+            String offsetInfo = String.format("§d%.3ff", getModelPhaseOffset());
+            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7モード: " + modeInfo + " §7/ 位相差: " + offsetInfo + " §7/ バッテリー: " + batInfo + " §7/ モーター: " + motInfo));
+            player.sendSystemMessage(Component.literal("§8[操作] Shift+棒:デバッグ | Shift+鉄:モード | 金/銅インゴット:位相調整(Shiftで逆) | アメジスト:リセット"));
             return InteractionResult.SUCCESS;
         }
 
@@ -543,7 +606,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
                 // 2. モデル描画側: 
                 // モデルとレイキャストの視覚的な左右逆転を対向脚マッピングで解消
-                // モデル側が1/4周期早かったため、-0.25f (1/4周期遅らせる) 補正を適用して同期
+                // ゲーム内でリアルタイム調整可能な位相オフセット (getModelPhaseOffset()) を加算
                 LegType oppType = switch (type) {
                     case LF -> LegType.RF;
                     case RF -> LegType.LF;
@@ -552,7 +615,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     case LR -> LegType.RR;
                     case RR -> LegType.LR;
                 };
-                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(oppType, this.walkPhase - 0.25f, fwd, str, mode);
+                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(oppType, this.walkPhase + getModelPhaseOffset(), fwd, str, mode);
                 double mZStroke = modelStep.localOffset().z;
                 float mSwingYaw = (float) (mZStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
                 leg.targetModelHipYaw = type.isLeftSide() ? mSwingYaw : -mSwingYaw;
@@ -764,6 +827,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (compound.contains("GaitMode")) {
             setGaitMode(GaitMode.byId(compound.getInt("GaitMode")));
         }
+        if (compound.contains("ModelPhaseOffset")) {
+            setModelPhaseOffset(compound.getFloat("ModelPhaseOffset"));
+        }
         if (compound.contains("InstalledBattery", 10)) {
             this.installedBattery = ItemStack.parse(this.registryAccess(), compound.getCompound("InstalledBattery")).orElse(ItemStack.EMPTY);
             updateBatterySyncData();
@@ -781,6 +847,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     protected void addAdditionalSaveData(CompoundTag compound) {
         compound.putBoolean("DebugMode", isDebugMode());
         compound.putInt("GaitMode", getGaitMode().getId());
+        compound.putFloat("ModelPhaseOffset", getModelPhaseOffset());
         if (!this.installedBattery.isEmpty()) {
             compound.put("InstalledBattery", this.installedBattery.save(this.registryAccess()));
         }
