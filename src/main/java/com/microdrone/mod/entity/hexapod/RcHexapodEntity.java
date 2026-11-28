@@ -542,10 +542,17 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.targetLowerPitch = -liftPitch * 0.8f;
 
                 // 2. モデル描画側: 
-                // レイキャスト探索線と3Dモデル描画を一致させるため、
-                // 全歩行モード (TRIPOD / WAVE / ADAPTIVE) 共通で +1.0f (さらに1/4進めた位相) を適用
-                float modelPhase = this.walkPhase + 1.0f;
-                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(type, modelPhase, fwd, str, mode);
+                // モデルとレイキャストの視覚的な左右逆転を対向脚マッピングで解消し、
+                // 全歩行モード (TRIPOD / WAVE / ADAPTIVE) 共通でオフセットゼロの標準位相 (this.walkPhase) で完全同期
+                LegType oppType = switch (type) {
+                    case LF -> LegType.RF;
+                    case RF -> LegType.LF;
+                    case LM -> LegType.RM;
+                    case RM -> LegType.LM;
+                    case LR -> LegType.RR;
+                    case RR -> LegType.LR;
+                };
+                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(oppType, this.walkPhase, fwd, str, mode);
                 double mZStroke = modelStep.localOffset().z;
                 float mSwingYaw = (float) (mZStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
                 leg.targetModelHipYaw = type.isLeftSide() ? mSwingYaw : -mSwingYaw;
