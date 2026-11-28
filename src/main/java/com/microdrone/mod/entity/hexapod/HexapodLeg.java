@@ -56,6 +56,9 @@ public class HexapodLeg {
     public Vec3 groundHitPos = Vec3.ZERO;
     public boolean isGrounded = false;
 
+    // 地形認識解析結果 (TerrainAnalyzer)
+    public TerrainResult terrainInfo = TerrainResult.NONE;
+
     public HexapodLeg(LegType type) {
         this.type = type;
         this.currentHipYaw = 0.0f; // ベース角度からのスイング差分角 (初期値 0)

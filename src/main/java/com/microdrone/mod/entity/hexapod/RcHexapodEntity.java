@@ -582,23 +582,27 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, rotMat);
             leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, rotMat);
 
-            // 3. 動的足先位置からのレイキャスト実行
-            double castX = leg.worldTipPos.x;
-            double castZ = leg.worldTipPos.z;
-            double startY = leg.worldHipPos.y + 0.5;
-            double castDownDist = 2.5;
+            // 3. 地形認識システム (TerrainAnalyzer) による足場・障害物・傾斜の高精度解析
+            Vec3 moveDir = this.getDeltaMovement();
+            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, leg.worldTipPos, moveDir);
+            leg.terrainInfo = terrain;
 
-            leg.raycastStart = new Vec3(castX, startY, castZ);
-            leg.raycastEnd = new Vec3(castX, startY - castDownDist, castZ);
-
-            HitResult hit = HexapodRaycast.castGround(this.level(), this, castX, startY, castZ, castDownDist);
-            if (hit != null && hit.getType() == HitResult.Type.BLOCK) {
-                leg.groundHitPos = hit.getLocation();
+            if (terrain.isWalkable()) {
+                leg.groundHitPos = terrain.hitPos();
+                leg.isGrounded = true;
+            } else if (terrain.hitPos() != null && terrain.hitPos() != Vec3.ZERO) {
+                leg.groundHitPos = terrain.hitPos();
                 leg.isGrounded = true;
             } else {
-                leg.groundHitPos = leg.raycastEnd;
+                leg.groundHitPos = leg.worldTipPos.subtract(0, 2.5, 0);
                 leg.isGrounded = false;
             }
+
+            double castX = leg.worldTipPos.x;
+            double castZ = leg.worldTipPos.z;
+            double startY = leg.worldHipPos.y + 0.8;
+            leg.raycastStart = new Vec3(castX, startY, castZ);
+            leg.raycastEnd = new Vec3(castX, startY - 3.3, castZ);
         }
     }
 

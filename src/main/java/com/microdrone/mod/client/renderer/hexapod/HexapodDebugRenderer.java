@@ -80,6 +80,20 @@ public class HexapodDebugRenderer {
             line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.5f);
             // 接地点マーカー (クロスヘア十字)
             renderCrosshair(pose, consumer, rHit, 0.08f, r, g, b, 1.0f);
+
+            // 4. 地形法線・障害物可視化 (TerrainAnalyzer連携)
+            if (leg.terrainInfo != null && leg.terrainInfo.isWalkable()) {
+                Vec3 norm = leg.terrainInfo.normal();
+                Vec3 rNormEnd = rHit.add(norm.x * 0.25, norm.y * 0.25, norm.z * 0.25);
+                line(pose, consumer, rHit, rNormEnd, 0.2f, 0.9f, 1.0f, 0.8f); // 法線: シアン
+
+                if (leg.terrainInfo.hasObstacleAhead()) {
+                    // 障害物警告: 接地点から前方へ赤いライン
+                    Vec3 rObs = rHit.add(0, leg.terrainInfo.stepHeight(), 0.3);
+                    line(pose, consumer, rHit, rObs, 1.0f, 0.1f, 0.1f, 0.9f);
+                    renderBox(pose, consumer, rObs, 0.04f, 1.0f, 0.2f, 0.2f, 0.9f);
+                }
+            }
         }
     }
 
