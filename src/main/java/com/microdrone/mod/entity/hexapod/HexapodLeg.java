@@ -20,6 +20,14 @@ public class HexapodLeg {
     public float targetUpperPitch = 0.0f;
     public float targetLowerPitch = 0.0f;
 
+    // 3Dモデル描画用のアニメーション角度 (レイキャストと独立した位相制御用)
+    public float modelHipYaw = 0.0f;
+    public float modelUpperPitch = 0.0f;
+    public float modelLowerPitch = 0.0f;
+    public float targetModelHipYaw = 0.0f;
+    public float targetModelUpperPitch = 0.0f;
+    public float targetModelLowerPitch = 0.0f;
+
     // 動作状態
     public LegState state = LegState.SEARCHING;
 
