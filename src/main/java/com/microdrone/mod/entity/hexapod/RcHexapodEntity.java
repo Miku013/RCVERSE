@@ -471,8 +471,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.state = LegState.SWING;
                 leg.isReachable = true;
             } else if (isMoving) {
-                // プロポ操縦による歩行中 (トライポッドゲイト)
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str);
+                // プロポ操縦による歩行中 (トライポッドゲイト: 歩行サイクル開始位置を1/2ずらす)
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase + 0.5f, fwd, str);
                 leg.state = step.state();
                 leg.isReachable = true;
 
