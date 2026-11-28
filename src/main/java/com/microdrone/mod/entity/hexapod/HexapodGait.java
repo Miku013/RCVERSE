@@ -30,15 +30,26 @@ public class HexapodGait {
     ) {}
 
     /**
-     * トライポッド歩行の軌道を計算
-     *
-     * @param type         脚の種類
-     * @param globalPhase  歩行全体の位相 (0.0f 〜 1.0f)
-     * @param throttle     前進/後退入力 (-1.0 〜 +1.0)
-     * @param steering     左右旋回入力 (-1.0 〜 +1.0, 負:左旋回, 正:右旋回)
-     * @return 足先の目標オフセットと脚の状態
+     * トライポッド歩行またはWAVE歩行の軌道を計算 (後方互換用: デフォルトはTRIPOD)
      */
     public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering) {
+        return calculateFootStep(type, globalPhase, throttle, steering, GaitMode.TRIPOD);
+    }
+
+    /**
+     * 指定された歩行モード (TRIPOD / WAVE / ADAPTIVE) に応じて脚の目標オフセットを計算
+     */
+    public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode) {
+        if (mode == GaitMode.WAVE) {
+            return calculateWaveStep(type, globalPhase, throttle, steering);
+        }
+        return calculateTripodStep(type, globalPhase, throttle, steering);
+    }
+
+    /**
+     * トライポッド歩行 (3脚ずつ高速移動)
+     */
+    public static StepResult calculateTripodStep(LegType type, float globalPhase, float throttle, float steering) {
         // 静止時（入力なし）はオフセットゼロで全脚STANCE
         if (Math.abs(throttle) < 0.05f && Math.abs(steering) < 0.05f) {
             return new StepResult(Vec3.ZERO, LegState.STANCE);
@@ -49,54 +60,97 @@ public class HexapodGait {
         legPhase = legPhase - (float) Math.floor(legPhase); // 0.0f 〜 1.0f に正規化
 
         // 左右の旋回を加味した前後駆動係数 (左右独立ドライブ)
-        // 左旋回 (steering > 0 / Aキー): 左側後退・右側前進
-        // 右旋回 (steering < 0 / Dキー): 左側前進・右側後退
-        double driveDir;
-        if (type.isLeftSide()) {
-            driveDir = throttle - (steering * 0.8);
-        } else {
-            driveDir = throttle + (steering * 0.8);
-        }
+        double driveDir = type.isLeftSide() ? (throttle - (steering * 0.8)) : (throttle + (steering * 0.8));
         driveDir = Mth.clamp(driveDir, -1.0, 1.0);
 
         double halfStroke = (DEFAULT_STEP_LENGTH * 0.5) * driveDir;
 
         if (legPhase < 0.5f) {
-            // =========================================================================
-            // 1. スイング相 (SWING): 足を持ち上げて目標地点へ振り出す
-            // =========================================================================
-            float swingProgress = legPhase / 0.5f; // 0.0f ➜ 1.0f
-
-            // 前後 (Z軸): 後方 (-halfStroke) から 前方 (+halfStroke) へ滑らかに移動
-            // コサイン補間でスムーズな加速・減速
+            // 1. スイング相 (SWING)
+            float swingProgress = legPhase / 0.5f;
             double zOffset = -halfStroke * Math.cos(swingProgress * Math.PI);
-
-            // 上下 (Y軸): 正弦波で綺麗な弧を描いてリフトアップ
             double yOffset = Math.sin(swingProgress * Math.PI) * DEFAULT_STEP_HEIGHT;
 
-            // 旋回時における横方向 (X軸) の微小ステップ補正 (ハの字方向への自然な踏み込み)
             double xOffset = 0.0;
             if (Math.abs(steering) > 0.05f) {
-                // 旋回時は外側に少し張り出して踏ん張る
+                xOffset = (type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering) * Math.sin(swingProgress * Math.PI);
+            }
+            return new StepResult(new Vec3(xOffset, yOffset, zOffset), LegState.SWING);
+        } else {
+            // 2. スタンス相 (STANCE)
+            float stanceProgress = (legPhase - 0.5f) / 0.5f;
+            double zOffset = halfStroke * (1.0 - 2.0 * stanceProgress);
+            return new StepResult(new Vec3(0, 0, zOffset), LegState.STANCE);
+        }
+    }
+
+    /**
+     * 各脚のWAVE MODEシーケンススロット番号を取得
+     * 仕様書順序: LF (0) ➜ RM (1) ➜ LR (2) ➜ RF (3) ➜ LM (4) ➜ RR (5)
+     */
+    public static int getWaveSlot(LegType type) {
+        return switch (type) {
+            case LF -> 0;
+            case RM -> 1;
+            case LR -> 2;
+            case RF -> 3;
+            case LM -> 4;
+            case RR -> 5;
+        };
+    }
+
+    /**
+     * WAVE MODE (逐次歩行) の軌道を計算
+     * 1脚のみがスイングし、残る5脚で車体を100%支持する低速・超安定歩行
+     */
+    public static StepResult calculateWaveStep(LegType type, float globalPhase, float throttle, float steering) {
+        if (Math.abs(throttle) < 0.05f && Math.abs(steering) < 0.05f) {
+            return new StepResult(Vec3.ZERO, LegState.STANCE);
+        }
+
+        // 左右独立ドライブ係数
+        double driveDir = type.isLeftSide() ? (throttle - (steering * 0.8)) : (throttle + (steering * 0.8));
+        driveDir = Mth.clamp(driveDir, -1.0, 1.0);
+        double halfStroke = (DEFAULT_STEP_LENGTH * 0.5) * driveDir;
+
+        // 位相の正規化 (0.0f 〜 1.0f)
+        float phase = globalPhase - (float) Math.floor(globalPhase);
+
+        int slot = getWaveSlot(type);
+        float slotDuration = 1.0f / 6.0f;
+        float slotStart = slot * slotDuration;
+        float slotEnd = (slot + 1) * slotDuration;
+
+        if (phase >= slotStart && phase < slotEnd) {
+            // =========================================================================
+            // 1. スイング相 (SWING): この脚だけが足を上げて目標地点へ振り出す
+            // =========================================================================
+            float swingProgress = (phase - slotStart) / slotDuration; // 0.0f ➜ 1.0f
+
+            // 後方 (-halfStroke) から 前方 (+halfStroke) へスムーズに移動
+            double zOffset = -halfStroke * Math.cos(swingProgress * Math.PI);
+            // 上下弧状リフトアップ
+            double yOffset = Math.sin(swingProgress * Math.PI) * DEFAULT_STEP_HEIGHT;
+
+            double xOffset = 0.0;
+            if (Math.abs(steering) > 0.05f) {
                 xOffset = (type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering) * Math.sin(swingProgress * Math.PI);
             }
 
             return new StepResult(new Vec3(xOffset, yOffset, zOffset), LegState.SWING);
-
         } else {
             // =========================================================================
-            // 2. スタンス相 (STANCE): 地面に接地し、車体を押し進める
+            // 2. スタンス相 (STANCE): 他の5脚とともに接地し、車体を推進
             // =========================================================================
-            float stanceProgress = (legPhase - 0.5f) / 0.5f; // 0.0f ➜ 1.0f
+            // スロット以外の残り 5/6 期間における進行度 (0.0f ➜ 1.0f) を計算
+            float stancePhase = (phase >= slotEnd) ? (phase - slotEnd) : (phase + (1.0f - slotEnd));
+            float stanceProgress = stancePhase / (5.0f / 6.0f); // 0.0f ➜ 1.0f
+            stanceProgress = Mth.clamp(stanceProgress, 0.0f, 1.0f);
 
-            // 前後 (Z軸): 前方 (+halfStroke) から 後方 (-halfStroke) へ一定速度で戻る (等速推進)
+            // 前方 (+halfStroke) から 後方 (-halfStroke) へ一定速度で戻る
             double zOffset = halfStroke * (1.0 - 2.0 * stanceProgress);
 
-            // 上下 (Y軸): 接地しているためオフセットは0 (地面追従は地形接地システムが担当)
-            double yOffset = 0.0;
-            double xOffset = 0.0;
-
-            return new StepResult(new Vec3(xOffset, yOffset, zOffset), LegState.STANCE);
+            return new StepResult(new Vec3(0, 0, zOffset), LegState.STANCE);
         }
     }
 }

@@ -60,6 +60,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     private static final EntityDataAccessor<Boolean> DATA_TERRAIN_ADAPT_MODE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.BOOLEAN);
 
+    // 歩行モード (0: TRIPOD, 1: WAVE, 2: ADAPTIVE)
+    private static final EntityDataAccessor<Integer> DATA_GAIT_MODE =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+
     // 操縦者UUID同期
     private static final EntityDataAccessor<String> DATA_PILOT_UUID =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.STRING);
@@ -141,6 +145,25 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_INSTALLED_BATTERY, ItemStack.EMPTY);
         builder.define(DATA_MOTOR_TIER, 0);
         builder.define(DATA_INSTALLED_MOTOR, ItemStack.EMPTY);
+        builder.define(DATA_GAIT_MODE, GaitMode.TRIPOD.getId());
+    }
+
+    public GaitMode getGaitMode() {
+        return GaitMode.byId(this.entityData.get(DATA_GAIT_MODE));
+    }
+
+    public void setGaitMode(GaitMode mode) {
+        this.entityData.set(DATA_GAIT_MODE, mode.getId());
+    }
+
+    public GaitMode cycleGaitMode() {
+        GaitMode next = switch (getGaitMode()) {
+            case TRIPOD -> GaitMode.WAVE;
+            case WAVE -> GaitMode.ADAPTIVE;
+            case ADAPTIVE -> GaitMode.TRIPOD;
+        };
+        setGaitMode(next);
+        return next;
     }
 
     public boolean hasBattery() { return entityData.get(DATA_HAS_BATTERY); }
@@ -242,6 +265,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 return InteractionResult.SUCCESS;
             }
 
+            // 鉄インゴットを持っていれば歩行モード切り替え (TRIPOD ➜ WAVE ➜ ADAPTIVE)
+            if (held.is(Items.IRON_INGOT)) {
+                GaitMode nextMode = cycleGaitMode();
+                level().playSound(null, blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6f, 1.4f);
+                player.sendSystemMessage(Component.literal("§6[多脚戦車] §e歩行モード切替: §a" + nextMode.getDisplayName() + " §7(" + nextMode.getDescription() + ")"));
+                return InteractionResult.SUCCESS;
+            }
+
             // 操縦中でなければ機体回収（アイテム化）
             if (!isPiloted()) {
                 dropVehicle(player.getAbilities().instabuild);
@@ -291,7 +322,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (held.isEmpty()) {
             String batInfo = hasBattery() ? "§a" + getBatteryRemaining() + " / " + getBatteryMax() + " Blocks" : "§c未装着";
             String motInfo = getMotorTier() > 0 ? "§bTier " + getMotorTier() : "§7標準";
-            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7バッテリー: " + batInfo + " §7/ モーター: " + motInfo + " §8(Shift+棒でデバッグ切替, Shift素手で回収)"));
+            String modeInfo = "§e" + getGaitMode().getDisplayName();
+            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7モード: " + modeInfo + " §7/ バッテリー: " + batInfo + " §7/ モーター: " + motInfo + " §8(Shift+棒:デバッグ, Shift+鉄:歩行モード切替, Shift素手:回収)"));
             return InteractionResult.SUCCESS;
         }
 
@@ -336,24 +368,38 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
         }
 
+        GaitMode mode = getGaitMode();
+        // ADAPTIVEモード時: 障害物や段差があればWAVE、平坦地ならTRIPODを自動選択
+        GaitMode effectiveMode = mode;
+        if (mode == GaitMode.ADAPTIVE) {
+            boolean obstacleNearby = false;
+            for (HexapodLeg l : legs) {
+                if (l.terrainInfo != null && l.terrainInfo.hasObstacleAhead()) {
+                    obstacleNearby = true;
+                    break;
+                }
+            }
+            effectiveMode = obstacleNearby ? GaitMode.WAVE : GaitMode.TRIPOD;
+        }
+
         if (moveMagnitude > 0.05f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
-            // 歩行位相の進行 (移動入力の強さに応じて歩行テンポが変化)
-            this.walkPhase += moveMagnitude * 0.075f;
+            // 歩行位相の進行: WAVEモードは6脚逐次制御のため、確実に足を運ぶテンポに調整
+            float phaseStep = (effectiveMode == GaitMode.WAVE) ? (moveMagnitude * 0.055f) : (moveMagnitude * 0.075f);
+            this.walkPhase += phaseStep;
             if (this.walkPhase >= 1.0f) {
                 this.walkPhase -= 1.0f;
             }
 
-            // 車体旋回 (Steering: Aキー(str > 0)で左旋回/反時計回り、Dキー(str < 0)で右旋回/時計回り)
-            // 描画角度(-yaw)において反時計回りは角度増加となるため、newYaw = yaw - str * 2.5f
-            float newYaw = this.getYRot() - str * 2.5f;
+            // 車体旋回
+            float turnSpeed = (effectiveMode == GaitMode.WAVE) ? 1.8f : 2.5f;
+            float newYaw = this.getYRot() - str * turnSpeed;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 
-            // 前進・後退の物理推進力 (Throttle: モデルの正面 LF/RF 方向に推進)
-            // モデル正面(LF/RF)は描画回転(-yaw)適用時、ワールドの (-sin(yaw), 0, cos(yaw)) を向く
+            // 前進・後退の物理推進力: WAVEモードは低速・高トルクな踏破推進
             if (Math.abs(fwd) > 0.05f) {
                 float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
-                double speed = fwd * 0.085; // 推進速度 (約 1.7 m/s)
+                double speed = fwd * (effectiveMode == GaitMode.WAVE ? 0.045 : 0.085);
                 double mx = -Math.sin(yawRad) * speed;
                 double mz = Math.cos(yawRad) * speed;
                 this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
@@ -471,9 +517,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.state = LegState.SWING;
                 leg.isReachable = true;
             } else if (isMoving) {
-                // プロポ操縦による歩行中 (トライポッドゲイト)
+                // プロポ操縦による歩行中 (GaitModeに応じたTRIPOD / WAVE / ADAPTIVE制御)
+                GaitMode mode = getGaitMode();
+                if (mode == GaitMode.ADAPTIVE) {
+                    boolean obs = false;
+                    for (HexapodLeg l : legs) {
+                        if (l.terrainInfo != null && l.terrainInfo.hasObstacleAhead()) { obs = true; break; }
+                    }
+                    mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
+                }
+
                 // 1. レイキャスト側: 標準位相
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str);
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
                 leg.state = step.state();
                 leg.isReachable = true;
 
@@ -486,8 +541,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.targetUpperPitch = liftPitch;
                 leg.targetLowerPitch = -liftPitch * 0.8f;
 
-                // 2. モデル描画側: 開始位置を1/2 (0.5) ずらした位相
-                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(type, this.walkPhase + 0.5f, fwd, str);
+                // 2. モデル描画側: 
+                // TRIPOD MODEではモデルとレイキャストを揃えるため半周期(0.5)ずらしたが、
+                // WAVE MODEでは1脚ずつの逐次歩行(6スロット)のため、0.5ずらすと3脚分(180度)ズレてしまう。
+                // したがって、WAVE MODE時は同一位相 this.walkPhase を使用し、TRIPOD時は 0.5f ずらしを維持。
+                float modelPhase = (mode == GaitMode.WAVE) ? this.walkPhase : (this.walkPhase + 0.5f);
+                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(type, modelPhase, fwd, str, mode);
                 double mZStroke = modelStep.localOffset().z;
                 float mSwingYaw = (float) (mZStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
                 leg.targetModelHipYaw = type.isLeftSide() ? mSwingYaw : -mSwingYaw;
@@ -696,6 +755,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (compound.contains("DebugMode")) {
             setDebugMode(compound.getBoolean("DebugMode"));
         }
+        if (compound.contains("GaitMode")) {
+            setGaitMode(GaitMode.byId(compound.getInt("GaitMode")));
+        }
         if (compound.contains("InstalledBattery", 10)) {
             this.installedBattery = ItemStack.parse(this.registryAccess(), compound.getCompound("InstalledBattery")).orElse(ItemStack.EMPTY);
             updateBatterySyncData();
@@ -712,6 +774,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     @Override
     protected void addAdditionalSaveData(CompoundTag compound) {
         compound.putBoolean("DebugMode", isDebugMode());
+        compound.putInt("GaitMode", getGaitMode().getId());
         if (!this.installedBattery.isEmpty()) {
             compound.put("InstalledBattery", this.installedBattery.save(this.registryAccess()));
         }
