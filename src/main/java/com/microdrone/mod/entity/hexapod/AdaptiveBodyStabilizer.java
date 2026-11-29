@@ -106,7 +106,7 @@ public class AdaptiveBodyStabilizer {
             pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
         }
 
-        // 地面の平均高さ ＋ 基準地上高 (NOMINAL_RIDE_HEIGHT) で適正な車高を常時維持
-        return new BodyPose(roll, pitch, avgCenterY + NOMINAL_RIDE_HEIGHT);
+        // 地面の平均高さ (Blockbenchモデルの原点y=0が足元基準のため、avgCenterYで適正地上高に着地)
+        return new BodyPose(roll, pitch, avgCenterY);
     }
 }
