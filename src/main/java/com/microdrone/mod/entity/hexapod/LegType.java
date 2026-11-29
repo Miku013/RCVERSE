@@ -102,28 +102,30 @@ public enum LegType {
 
     /**
      * Blockbenchモデル基準の初期Hipピボット座標 (車体ローカル: メートル単位)
+     * 180度正面合わせマトリクスと整合し、水色(leg_lf)・紫色(leg_lr)の足元に完全合致
      */
     public net.minecraft.world.phys.Vec3 getInitialHipPos() {
         double x = (isLeftSide() ? -8.0 : 8.0) / 16.0;
         double y = 10.0 / 16.0;
         double z = switch (this) {
-            case LF, RF -> 5.0 / 16.0;   // 前脚ピボット (Z=5)
-            case LM, RM -> -1.0 / 16.0;  // 中脚ピボット (Z=-1)
-            case LR, RR -> -7.0 / 16.0;  // 後脚ピボット (Z=-7)
+            case LF, RF -> -7.0 / 16.0;  // 180度マトリクス経由で水色(leg_lf)/ピンク(leg_rf)の足元に完全合致
+            case LM, RM -> -1.0 / 16.0;  // 中脚ピボット
+            case LR, RR -> 5.0 / 16.0;   // 180度マトリクス経由で紫色(leg_lr)/オレンジ(leg_rr)の足元に完全合致
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
 
     /**
      * Blockbenchモデル基準の初期足先レスト接地座標 (車体ローカル: メートル単位)
+     * 180度正面合わせマトリクスと整合し、水色(leg_lf)・紫色(leg_lr)の足先に完全合致
      */
     public net.minecraft.world.phys.Vec3 getInitialTipRestPos() {
         double x = (isLeftSide() ? -18.97062 : 18.97062) / 16.0;
         double y = 0.0;
         double z = switch (this) {
-            case LF, RF -> 10.48531 / 16.0;  // 前方ハの字展開
+            case LF, RF -> -12.48531 / 16.0; // 180度マトリクス経由で水色(leg_lf)/ピンク(leg_rf)の足先に完全合致
             case LM, RM -> -1.0 / 16.0;      // 真横展開
-            case LR, RR -> -12.48531 / 16.0; // 後方ハの字展開
+            case LR, RR -> 10.48531 / 16.0;  // 180度マトリクス経由で紫色(leg_lr)/オレンジ(leg_rr)の足先に完全合致
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
