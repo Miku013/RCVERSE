@@ -868,6 +868,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double zStroke = stepOffset.z;
             float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
             leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
+
+            // 外側への足場展開・ワイドスタンス時のHipYaw外開き適応
+            double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
+            if (Math.abs(xSpread) > 0.05) {
+                float spreadAngle = (float) (xSpread * 20.0);
+                if (type.getPosition() == LegType.LegPosition.FRONT) {
+                    leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
+                } else if (type.getPosition() == LegType.LegPosition.REAR) {
+                    leg.targetHipYaw -= (type.isLeftSide() ? spreadAngle : -spreadAngle);
+                }
+            }
+
             if (isBracing && isDownhillLeg) {
                 // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張
                 leg.targetHipYaw += (type.isLeftSide() ? -12.0f : 12.0f);
@@ -876,31 +888,40 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
             if (leg.state == LegState.STANCE && leg.isGrounded) {
-                // 残差サスペンション方式: 車体ボディのロール・ピッチ傾斜による自然な高さ変化を差し引き、
+                // 残差サスペンション方式: 車体ボディのロール・ピッチ傾斜による幾何学的足先高さを正確に差し引き、
                 // 車体が傾いた後に残るわずかな凹凸 (残差) のみを変位吸収 (二重補正・めり込みの完全解消)
                 double nominalGroundY = -0.625; // 平地での基準地上高 (-10/16m)
-                double rollOffsetY = (type.isLeftSide() ? -1.0 : 1.0) * Math.sin(this.bodyRoll * Mth.DEG_TO_RAD) * 0.50;
+                // 車体中心から足先までの実際の幾何学的アーム長 (全幅約1.18m, 前後約0.75m)
+                double rollOffsetY = (type.isLeftSide() ? -1.0 : 1.0) * Math.sin(this.bodyRoll * Mth.DEG_TO_RAD) * 1.15;
                 double pitchOffsetY = (type.getPosition() == LegType.LegPosition.FRONT ? 1.0 : (type.getPosition() == LegType.LegPosition.REAR ? -1.0 : 0.0))
-                        * Math.sin(this.bodyPitch * Mth.DEG_TO_RAD) * 0.38;
+                        * Math.sin(this.bodyPitch * Mth.DEG_TO_RAD) * 0.75;
                 double expectedLocalGroundY = nominalGroundY + rollOffsetY + pitchOffsetY;
                 double residualY = groundLocalY - expectedLocalGroundY;
 
-                // 残差のみを微小屈伸 (過剰補正を防止し、木材上面や地面にピタッと一致)
-                float pitchAdjust = (float) (residualY * 20.0);
-                pitchAdjust = Mth.clamp(pitchAdjust, -18.0f, 18.0f);
+                // 残差屈伸: 1ブロック(1m)の段差でも地面に届くようストローク角を最大45度まで拡大
+                float pitchAdjust = (float) (residualY * 30.0);
+                pitchAdjust = Mth.clamp(pitchAdjust, -45.0f, 45.0f);
 
                 if (isBracing) {
                     if (isDownhillLeg) {
                         // 谷側: 膝を力強く下へ突っ張って車体を支える
-                        pitchAdjust -= 12.0f;
+                        pitchAdjust -= 15.0f;
                     } else {
                         // 山側: 膝を深く曲げて重心を下げる
-                        pitchAdjust += 10.0f;
+                        pitchAdjust += 12.0f;
                     }
                 }
 
                 leg.targetUpperPitch = pitchAdjust;
-                leg.targetLowerPitch = -pitchAdjust * 0.8f;
+                if (pitchAdjust < 0) {
+                    // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
+                    // Upperが下へ向くのと連動し、Lowerも膝を伸ばして足先をしっかりと地面へ突き出す (縮こまり防止)
+                    leg.targetLowerPitch = pitchAdjust * 0.6f;
+                } else {
+                    // 地面が高い側 (山側・木材ブロック上):
+                    // Upperが持ち上がり、Lowerが膝を曲げて高さを吸収
+                    leg.targetLowerPitch = -pitchAdjust * 0.7f;
+                }
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
                 float clampedPitch = Mth.clamp(liftPitch, -55.0f, 55.0f);
