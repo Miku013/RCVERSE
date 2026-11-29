@@ -61,4 +61,33 @@ public enum LegType {
     public String getTipBoneName() {
         return bonePrefix + "_tip";
     }
+
+    /**
+     * Blockbenchモデル基準の初期Hipピボット座標 (車体ローカル: メートル単位)
+     */
+    public net.minecraft.world.phys.Vec3 getInitialHipPos() {
+        double x = (isLeftSide ? -8.0 : 8.0) / 16.0;
+        double y = 10.0 / 16.0;
+        double z = switch (this) {
+            case LF, RF -> 5.0 / 16.0;
+            case LM, RM -> -1.0 / 16.0;
+            case LR, RR -> -7.0 / 16.0;
+        };
+        return new net.minecraft.world.phys.Vec3(x, y, z);
+    }
+
+    /**
+     * Blockbenchモデル基準の初期足先レスト接地座標 (車体ローカル: メートル単位)
+     * 初期ハの字展開角 (±30度) を反映した公称着地地点
+     */
+    public net.minecraft.world.phys.Vec3 getInitialTipRestPos() {
+        double x = (isLeftSide ? -18.97062 : 18.97062) / 16.0;
+        double y = 0.0;
+        double z = switch (this) {
+            case LF, RF -> 10.48531 / 16.0;  // 前方ハの字展開
+            case LM, RM -> -1.0 / 16.0;      // 真横展開
+            case LR, RR -> -12.48531 / 16.0; // 後方ハの字展開
+        };
+        return new net.minecraft.world.phys.Vec3(x, y, z);
+    }
 }
