@@ -813,8 +813,25 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             if (leg.state == LegState.STANCE && leg.isGrounded) {
                 // 接地中 (STANCE): 地面の凹凸に合わせて足先高さを密着追従
                 targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
-                targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
             }
+
+            // 50度以上急傾斜時の耐倒踏ん張りスタンス (Anti-Rollover Bracing)
+            boolean isBracing = AdaptiveBodyStabilizer.isBracingRequired(this.bodyRoll, this.bodyPitch);
+            boolean isDownhillLeg = false;
+            if (isBracing) {
+                // 倒れそうな側 (谷側・低い側) の脚を特定
+                boolean lowRoll = (this.bodyRoll > 0 && type.isLeftSide()) || (this.bodyRoll < 0 && !type.isLeftSide());
+                boolean lowPitch = (this.bodyPitch > 0 && type.getPosition() == LegType.LegPosition.REAR)
+                        || (this.bodyPitch < 0 && type.getPosition() == LegType.LegPosition.FRONT);
+                isDownhillLeg = lowRoll || lowPitch;
+
+                if (isDownhillLeg) {
+                    // 谷側の脚を外側へ大きく押し出してワイドスタンス化 (突っ張り棒効果)
+                    double pushOutX = type.isLeftSide() ? -0.25 : 0.25;
+                    targetTipLocal = targetTipLocal.add(pushOutX, 0, 0);
+                }
+            }
+            targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
 
             // =========================================================================
             // 【単一パイプライン STEP 4】IK (逆運動学) & 関節目標角度の算出
@@ -823,14 +840,39 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double zStroke = stepOffset.z;
             float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
             leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
+            if (isBracing && isDownhillLeg) {
+                // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張
+                leg.targetHipYaw += (type.isLeftSide() ? -12.0f : 12.0f);
+            }
 
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
             if (leg.state == LegState.STANCE && leg.isGrounded) {
-                // サスペンション屈伸角度 (地面の高低差による適応)
-                float pitchAdjust = (float) (groundLocalY * 35.0);
-                leg.targetUpperPitch = Mth.clamp(pitchAdjust, -30.0f, 30.0f);
-                leg.targetLowerPitch = Mth.clamp(-pitchAdjust * 0.8f, -30.0f, 30.0f);
+                // 残差サスペンション方式: 車体ボディのロール・ピッチ傾斜による自然な高さ変化を差し引き、
+                // 車体が傾いた後に残るわずかな凹凸 (残差) のみを変位吸収 (二重補正・めり込みの完全解消)
+                double nominalGroundY = -0.625; // 平地での基準地上高 (-10/16m)
+                double rollOffsetY = (type.isLeftSide() ? -1.0 : 1.0) * Math.sin(this.bodyRoll * Mth.DEG_TO_RAD) * 0.50;
+                double pitchOffsetY = (type.getPosition() == LegType.LegPosition.FRONT ? 1.0 : (type.getPosition() == LegType.LegPosition.REAR ? -1.0 : 0.0))
+                        * Math.sin(this.bodyPitch * Mth.DEG_TO_RAD) * 0.38;
+                double expectedLocalGroundY = nominalGroundY + rollOffsetY + pitchOffsetY;
+                double residualY = groundLocalY - expectedLocalGroundY;
+
+                // 残差のみを微小屈伸 (過剰補正を防止し、木材上面や地面にピタッと一致)
+                float pitchAdjust = (float) (residualY * 20.0);
+                pitchAdjust = Mth.clamp(pitchAdjust, -18.0f, 18.0f);
+
+                if (isBracing) {
+                    if (isDownhillLeg) {
+                        // 谷側: 膝を力強く下へ突っ張って車体を支える
+                        pitchAdjust -= 12.0f;
+                    } else {
+                        // 山側: 膝を深く曲げて重心を下げる
+                        pitchAdjust += 10.0f;
+                    }
+                }
+
+                leg.targetUpperPitch = pitchAdjust;
+                leg.targetLowerPitch = -pitchAdjust * 0.8f;
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
                 float clampedPitch = Mth.clamp(liftPitch, -55.0f, 55.0f);

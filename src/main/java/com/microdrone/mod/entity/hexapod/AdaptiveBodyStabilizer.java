@@ -10,9 +10,17 @@ import net.minecraft.world.phys.Vec3;
  */
 public class AdaptiveBodyStabilizer {
 
-    public static final float MAX_TILT_ANGLE = 18.0f; // 最大傾斜角リミット (度)
-    public static final double VEHICLE_WIDTH = 1.8;   // 車体基準全幅 (m)
-    public static final double VEHICLE_LENGTH = 1.4;  // 車体基準前後長 (m)
+    public static final float MAX_TILT_ANGLE = 55.0f;     // 最大傾斜角リミット (度: 1ブロック段差や急斜面に対応)
+    public static final float BRACE_TRIGGER_ANGLE = 48.0f; // 耐倒踏ん張りスタンス発動閾値 (度)
+    public static final double VEHICLE_WIDTH = 1.8;       // 車体基準全幅 (m)
+    public static final double VEHICLE_LENGTH = 1.4;      // 車体基準前後長 (m)
+
+    /**
+     * 車体傾斜が50度以上の急斜面に達し、耐倒踏ん張りスタンスが必要か判定
+     */
+    public static boolean isBracingRequired(float rollDeg, float pitchDeg) {
+        return Math.abs(rollDeg) >= BRACE_TRIGGER_ANGLE || Math.abs(pitchDeg) >= BRACE_TRIGGER_ANGLE;
+    }
 
     /**
      * 安定化姿勢レコード
