@@ -590,15 +590,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
                 }
 
-                // 1. 歩行サイクル計算 (前後の歩行パラメータを入れ替え: LF ⟷ LR, RF ⟷ RR)
-                LegType paramType = switch (type) {
-                    case LF -> LegType.LR;
-                    case LR -> LegType.LF;
-                    case RF -> LegType.RR;
-                    case RR -> LegType.RF;
-                    default -> type;
-                };
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(paramType, this.walkPhase, fwd, str, mode);
+                // 1. 歩行サイクル計算 (ドキュメントに準拠した一本化された正規パイプライン)
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
                 leg.state = step.state();
                 leg.isReachable = true;
 
@@ -701,18 +694,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.worldLowerPos = transformLocalToWorld(bodyPos, lLocX, lLocY, lLocZ, rotMat);
             leg.worldTipPos = transformLocalToWorld(bodyPos, tLocX, tLocY, tLocZ, rotMat);
 
-            // ボーン直結ワールド座標がある場合はそれを最優先（モデルの動きに100%直結）
-            Vec3 actualTipPos = (leg.boneWorldTipPos != null && leg.boneWorldTipPos != Vec3.ZERO)
-                    ? leg.boneWorldTipPos
-                    : leg.worldTipPos;
-
             // 3. 地形認識 (TerrainAnalyzer) と 足場選択プランナー (FootPlacementPlanner)
+            // 車体の旋回・傾斜に100%完全追従するワールド座標 (worldTipPos) を探索始点として使用
             Vec3 moveDir = this.getDeltaMovement();
-            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, actualTipPos, moveDir);
+            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, leg.worldTipPos, moveDir);
             leg.terrainInfo = terrain;
 
             // 周囲の複数候補地点の生成・スコアリング・最適足場計画 (FootPlacementPlanner)
-            FootPlacementPlanner.PlanResult plan = FootPlacementPlanner.planFootstep(this.level(), this, leg, actualTipPos, moveDir);
+            FootPlacementPlanner.PlanResult plan = FootPlacementPlanner.planFootstep(this.level(), this, leg, leg.worldTipPos, moveDir);
             leg.plannedFootPos = plan.chosenFootPos();
             leg.candidates = plan.candidates();
 
@@ -723,15 +712,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.groundHitPos = terrain.hitPos();
                 leg.isGrounded = true;
             } else {
-                leg.groundHitPos = actualTipPos.subtract(0, 2.5, 0);
+                leg.groundHitPos = leg.worldTipPos.subtract(0, 2.5, 0);
                 leg.isGrounded = false;
             }
 
-            double castX = actualTipPos.x;
-            double castZ = actualTipPos.z;
-            double startY = (leg.boneLocalHipPos != null && leg.boneLocalHipPos != Vec3.ZERO)
-                    ? bodyPos.y + leg.boneLocalHipPos.y + 0.8
-                    : leg.worldHipPos.y + 0.8;
+            double castX = leg.worldTipPos.x;
+            double castZ = leg.worldTipPos.z;
+            double startY = leg.worldHipPos.y + 0.8;
             leg.raycastStart = new Vec3(castX, startY, castZ);
             leg.raycastEnd = new Vec3(castX, startY - 3.3, castZ);
         }
