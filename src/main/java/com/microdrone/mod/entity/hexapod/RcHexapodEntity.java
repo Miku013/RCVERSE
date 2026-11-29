@@ -555,8 +555,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
      * 各脚のモデルオフセットに基づきワールド座標を計算し、地面レイキャストを実行
      */
     private void updateLegPhysicsAndRaycasts() {
-        // モデルの描画回転行列 (Axis.YP.rotationDegrees(-yRot)) と100%同一の基準を使用
-        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(-this.getYRot()));
+        // モデルの描画回転行列 (Axis.YP.rotationDegrees(180.0F - yRot)) と100%同一の基準を使用
+        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(180.0F - this.getYRot()));
 
         Vec3 bodyPos = this.position();
 

@@ -23,9 +23,10 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
     public void render(RcHexapodEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
 
-        // モデルおよびデバッグ骨格共通の回転 (PartialTick補間された最新のヨー角)
+        // モデルおよびデバッグ骨格共通の回転 (正面合わせ: 他車種と統一して 180.0F - yaw)
+        // GeoEntityRenderer内部の180度回転と打ち消し合い、モデル正面(+Z)と進行方向(+Z)が完全合致
         float yaw = Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
-        poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
 
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
