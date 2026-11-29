@@ -49,34 +49,36 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             HexapodLeg leg = animatable.getLeg(type);
             if (leg == null) continue;
 
-            // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + 前方スイング差分)
+            // 1. Hipボーン (Y軸回転: 初期ハの字ポーズを完全維持し、歩行スイング差分のみを加算)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルのHipボーン回転 (外向きハの字角 + スイング差分角で美しく外側に展開)
-                float yaw = type.getBaseSpreadAngle() + leg.currentHipYaw;
-                hipBone.setRotY(yaw * Mth.DEG_TO_RAD);
+                float baseRotY = hipBone.getInitialSnapshot().getRotY();
+                float deltaYaw = leg.currentHipYaw * Mth.DEG_TO_RAD;
+                hipBone.setRotY(baseRotY + deltaYaw);
                 leg.appliedHipBone = hipBone.getName();
             } else {
                 leg.appliedHipBone = "NOT_FOUND:" + type.getHipBoneName();
             }
 
-            // 2. Upperボーン (Z軸回転: 上下リフト差分 - 上に持ち上げる正しい回転方向)
+            // 2. Upperボーン (Z軸回転: 初期膝角度を完全維持し、上下リフト差分のみを加算)
             GeoBone upperBone = this.getAnimationProcessor().getBone(type.getUpperBoneName());
             if (upperBone != null) {
-                float rotZ = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
-                upperBone.setRotZ(rotZ);
-                upperBone.setRotX(0.0f);
+                float baseRotZ = upperBone.getInitialSnapshot().getRotZ();
+                float deltaPitch = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
+                upperBone.setRotZ(baseRotZ + deltaPitch);
+                upperBone.setRotX(upperBone.getInitialSnapshot().getRotX());
                 leg.appliedUpperBone = upperBone.getName();
             } else {
                 leg.appliedUpperBone = "NOT_FOUND:" + type.getUpperBoneName();
             }
 
-            // 3. Lowerボーン (Z軸回転: 膝屈伸差分)
+            // 3. Lowerボーン (Z軸回転: 初期屈伸角度を完全維持し、膝屈伸差分のみを加算)
             GeoBone lowerBone = this.getAnimationProcessor().getBone(type.getLowerBoneName());
             if (lowerBone != null) {
-                float rotZ = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
-                lowerBone.setRotZ(rotZ);
-                lowerBone.setRotX(0.0f);
+                float baseRotZ = lowerBone.getInitialSnapshot().getRotZ();
+                float deltaPitch = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
+                lowerBone.setRotZ(baseRotZ + deltaPitch);
+                lowerBone.setRotX(lowerBone.getInitialSnapshot().getRotX());
                 leg.appliedLowerBone = lowerBone.getName();
             } else {
                 leg.appliedLowerBone = "NOT_FOUND:" + type.getLowerBoneName();
