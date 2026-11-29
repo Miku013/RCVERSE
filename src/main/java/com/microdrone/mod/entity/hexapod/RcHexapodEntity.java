@@ -642,7 +642,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // =========================================================================
             // 【単一パイプライン STEP 4】IK (逆運動学) & 関節目標角度の算出
             // =========================================================================
-            double zStroke = stepOffset.z; // 前進時に正しく前方へスイング
+            double zStroke = step.localOffset().z; // モデルボーンの正規スイング方向
             float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
             leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
 
