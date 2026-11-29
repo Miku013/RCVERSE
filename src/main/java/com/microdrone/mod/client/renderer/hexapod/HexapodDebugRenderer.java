@@ -56,11 +56,11 @@ public class HexapodDebugRenderer {
             float b = st.getBlue();
             float alpha = 0.95f;
 
-            // モデルと100%同一のローカル座標を使用 (移動・旋回補間ラグを完全排除)
-            Vec3 rHip = leg.localHipPos;
-            Vec3 rUpper = leg.localUpperPos;
-            Vec3 rLower = leg.localLowerPos;
-            Vec3 rTip = leg.localTipPos;
+            // モデルボーンの実座標に完全直結（ボーン位置があれば最優先、なければ自前計算）
+            Vec3 rHip = (leg.boneLocalHipPos != null && leg.boneLocalHipPos != Vec3.ZERO) ? leg.boneLocalHipPos : leg.localHipPos;
+            Vec3 rUpper = (leg.boneLocalUpperPos != null && leg.boneLocalUpperPos != Vec3.ZERO) ? leg.boneLocalUpperPos : leg.localUpperPos;
+            Vec3 rLower = (leg.boneLocalLowerPos != null && leg.boneLocalLowerPos != Vec3.ZERO) ? leg.boneLocalLowerPos : leg.localLowerPos;
+            Vec3 rTip = (leg.boneLocalTipPos != null && leg.boneLocalTipPos != Vec3.ZERO) ? leg.boneLocalTipPos : leg.localTipPos;
 
             // 1. 関節間の骨格ライン (Hip ➜ Upper ➜ Lower ➜ Tip)
             line(pose, consumer, rHip, rUpper, r, g, b, alpha);

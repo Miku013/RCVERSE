@@ -37,6 +37,13 @@ public class HexapodLeg {
     public Vec3 localLowerPos = Vec3.ZERO;
     public Vec3 localTipPos = Vec3.ZERO;
 
+    // GeckoLib 3Dモデルボーンから直接取得したリアルタイム座標 (モデル直結同期用)
+    public Vec3 boneLocalHipPos = Vec3.ZERO;
+    public Vec3 boneLocalUpperPos = Vec3.ZERO;
+    public Vec3 boneLocalLowerPos = Vec3.ZERO;
+    public Vec3 boneLocalTipPos = Vec3.ZERO;
+    public Vec3 boneWorldTipPos = Vec3.ZERO;
+
     // ワールド座標 (レイキャストおよび物理計算用)
     public Vec3 worldHipPos = Vec3.ZERO;
     public Vec3 worldUpperPos = Vec3.ZERO;
