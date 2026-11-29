@@ -60,6 +60,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     private static final EntityDataAccessor<Boolean> DATA_TERRAIN_ADAPT_MODE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.BOOLEAN);
 
+    // テストステップ (0: 通常動作, 1: FLのみ, 2: FRのみ, 3: RLのみ, 4: RRのみ, 5: 前脚2本, 6: 後脚2本, 7: 左側, 8: 右側, 9: 全脚)
+    private static final EntityDataAccessor<Integer> DATA_TEST_STEP =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+
     // 歩行モード (0: TRIPOD, 1: WAVE, 2: ADAPTIVE)
     private static final EntityDataAccessor<Integer> DATA_GAIT_MODE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
@@ -139,6 +143,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_DEBUG_MODE, true); // 初期状態はデバッグ表示ON（開発確認用）
         builder.define(DATA_IK_TEST_MODE, false);
         builder.define(DATA_TERRAIN_ADAPT_MODE, false);
+        builder.define(DATA_TEST_STEP, 0);
         builder.define(DATA_PILOT_UUID, "");
         builder.define(DATA_INPUT_FORWARD, 0.0f);
         builder.define(DATA_INPUT_STEER, 0.0f);
@@ -233,6 +238,97 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         this.entityData.set(DATA_TERRAIN_ADAPT_MODE, adapt);
     }
 
+    public int getTestStep() {
+        return this.entityData.get(DATA_TEST_STEP);
+    }
+
+    public void setTestStep(int step) {
+        this.entityData.set(DATA_TEST_STEP, Mth.clamp(step, 0, 9));
+    }
+
+    public int cycleTestStep() {
+        int next = (getTestStep() + 1) % 10;
+        setTestStep(next);
+        return next;
+    }
+
+    /**
+     * テスト手順 (ステップ1〜9) において、指定された脚が動作対象かどうかを判定
+     */
+    public boolean isLegActiveInTest(LegType type) {
+        int step = getTestStep();
+        if (step == 0) return true; // 通常モード: 全脚稼働
+        return switch (step) {
+            case 1 -> type == LegType.FRONT_LEFT;
+            case 2 -> type == LegType.FRONT_RIGHT;
+            case 3 -> type == LegType.REAR_LEFT;
+            case 4 -> type == LegType.REAR_RIGHT;
+            case 5 -> type.getPosition() == LegType.LegPosition.FRONT;
+            case 6 -> type.getPosition() == LegType.LegPosition.REAR;
+            case 7 -> type.getSide() == LegType.LegSide.LEFT;
+            case 8 -> type.getSide() == LegType.LegSide.RIGHT;
+            case 9 -> true; // 全脚テスト
+            default -> true;
+        };
+    }
+
+    public String getTestStepDescription(int step) {
+        return switch (step) {
+            case 0 -> "通常モード (全脚自律歩行)";
+            case 1 -> "Step 1: 左前脚(FRONT_LEFT)のみ動作テスト";
+            case 2 -> "Step 2: 右前脚(FRONT_RIGHT)のみ動作テスト";
+            case 3 -> "Step 3: 左後脚(REAR_LEFT)のみ動作テスト";
+            case 4 -> "Step 4: 右後脚(REAR_RIGHT)のみ動作テスト";
+            case 5 -> "Step 5: 前脚2本(FRONT_LEFT + FRONT_RIGHT)同時動作テスト";
+            case 6 -> "Step 6: 後脚2本(REAR_LEFT + REAR_RIGHT)同時動作テスト";
+            case 7 -> "Step 7: 左側(FRONT_LEFT + MIDDLE_LEFT + REAR_LEFT)動作テスト";
+            case 8 -> "Step 8: 右側(FRONT_RIGHT + MIDDLE_RIGHT + REAR_RIGHT)動作テスト";
+            case 9 -> "Step 9: 全脚(6脚)同時動作テスト";
+            default -> "未知のステップ";
+        };
+    }
+
+    /**
+     * 各脚のレイキャスト結果と対応ボーン、接地点座標の診断ログ出力
+     */
+    public void logLegRaycastDiagnostic(Player player) {
+        MicroDroneMod.LOGGER.info("==================== [HEXAPOD LEG & RAYCAST DIAGNOSTIC] ====================");
+        MicroDroneMod.LOGGER.info("Entity Yaw: {}° | Test Step: {} ({})",
+                String.format("%.1f", this.getYRot()), getTestStep(), getTestStepDescription(getTestStep()));
+
+        if (player != null) {
+            player.sendSystemMessage(Component.literal("§6=== [多脚戦車 各脚レイキャスト・ボーン対応診断] ==="));
+            player.sendSystemMessage(Component.literal("§e機体Yaw: §f" + String.format("%.1f°", this.getYRot()) + " §e| テスト: §a" + getTestStepDescription(getTestStep())));
+        }
+
+        for (HexapodLeg leg : legs) {
+            LegType t = leg.getType();
+            Vec3 hit = leg.groundHitPos;
+            boolean active = isLegActiveInTest(t);
+
+            String applied = (!leg.appliedHipBone.isEmpty()) ? leg.appliedHipBone : t.getHipBoneName();
+            String logLine = String.format("%-12s -> Bone: %-6s (AppliedHip: %-13s) | RayID: %-8s | HitWorld: (X=%.2f, Y=%.2f, Z=%.2f) | LocalTip: (%.2f, %.2f, %.2f) | Active: %-5s | Grounded: %-5s",
+                    t.getLegId(),
+                    t.getBonePrefix(),
+                    applied,
+                    t.getRaycastId(),
+                    hit.x, hit.y, hit.z,
+                    leg.localTipPos.x, leg.localTipPos.y, leg.localTipPos.z,
+                    active,
+                    leg.isGrounded);
+
+            MicroDroneMod.LOGGER.info("  " + logLine);
+
+            if (player != null) {
+                String color = active ? "§a" : "§7";
+                String chatLine = String.format("%s%s §7-> §f%s §7(ボーン:§b%s§7) | 接地:(§e%.2f§7, §e%.2f§7, §e%.2f§7) | %s",
+                        color, t.getLegId(), t.getBonePrefix(), applied, hit.x, hit.y, hit.z, active ? "§2[動作中]" : "§8[停止]");
+                player.sendSystemMessage(Component.literal(chatLine));
+            }
+        }
+        MicroDroneMod.LOGGER.info("============================================================================");
+    }
+
     public HexapodLeg[] getLegs() {
         return legs;
     }
@@ -258,6 +354,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 }
                 return InteractionResult.SUCCESS;
             }
+        }
+
+        // 0.5. 棒の通常右クリック: テスト手順 (ステップ1〜9) 切り替え & 診断ログ出力
+        if (held.is(Items.STICK) && !player.isShiftKeyDown()) {
+            int step = cycleTestStep();
+            level().playSound(null, blockPosition(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.7f, 1.0f + step * 0.08f);
+            logLegRaycastDiagnostic(player);
+            return InteractionResult.SUCCESS;
         }
 
         // A. スニーク右クリック
@@ -385,8 +489,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             String motInfo = getMotorTier() > 0 ? "§bTier " + getMotorTier() : "§7標準";
             String modeInfo = "§e" + getGaitMode().getDisplayName();
             String offsetInfo = String.format("§d%.3ff", getModelPhaseOffset());
-            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7モード: " + modeInfo + " §7/ 位相差: " + offsetInfo + " §7/ バッテリー: " + batInfo + " §7/ モーター: " + motInfo));
-            player.sendSystemMessage(Component.literal("§8[操作] Shift+棒:デバッグ | Shift+鉄:モード | 金/銅インゴット:位相調整(Shiftで逆) | アメジスト:リセット"));
+            String testInfo = getTestStep() > 0 ? " §c[" + getTestStepDescription(getTestStep()) + "]" : "";
+            player.sendSystemMessage(Component.literal("§6[多脚戦車] §7モード: " + modeInfo + testInfo + " §7/ 位相差: " + offsetInfo + " §7/ バッテリー: " + batInfo + " §7/ モーター: " + motInfo));
+            player.sendSystemMessage(Component.literal("§8[操作] 棒:テスト手順切替(0-9) | Shift+棒:デバッグ切替 | Shift+鉄:歩行切替 | 金/銅:位相調整"));
             return InteractionResult.SUCCESS;
         }
 
@@ -577,7 +682,17 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             Vec3 hipLocal = type.getInitialHipPos();
 
             HexapodGait.StepResult step;
-            if (isIkTestMode() && type == LegType.LF) {
+            if (getTestStep() > 0) {
+                // テスト手順 (ステップ1〜9) の動作: 対象脚のみサイン波で上下・前後に稼働
+                if (isLegActiveInTest(type)) {
+                    double time = this.tickCount * 0.15;
+                    double zOff = Math.sin(time) * 0.25;
+                    double yOff = Math.max(0, Math.cos(time) * 0.20);
+                    step = new HexapodGait.StepResult(new Vec3(0, yOff, zOff), LegState.SWING);
+                } else {
+                    step = new HexapodGait.StepResult(Vec3.ZERO, LegState.STANCE);
+                }
+            } else if (isIkTestMode() && type == LegType.LF) {
                 double time = this.tickCount * 0.15;
                 double zOff = Math.sin(time) * 0.25;
                 double yOff = Math.max(0, Math.cos(time) * 0.20);
@@ -697,6 +812,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double startY = leg.worldHipPos.y + 0.8;
             leg.raycastStart = new Vec3(castX, startY, castZ);
             leg.raycastEnd = new Vec3(castX, startY - 3.3, castZ);
+        }
+
+        // デバッグモード中、またはテストステップ動作中に1秒ごと(20tick)に診断ログをコンソール出力
+        if ((isDebugMode() || getTestStep() > 0) && this.tickCount % 20 == 0) {
+            logLegRaycastDiagnostic(null);
         }
     }
 

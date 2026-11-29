@@ -28,6 +28,11 @@ public class HexapodLeg {
     public float targetModelUpperPitch = 0.0f;
     public float targetModelLowerPitch = 0.0f;
 
+    // 実際にモデルレンダラーで取得・操作されたボーン名 (診断・検証用)
+    public String appliedHipBone = "";
+    public String appliedUpperBone = "";
+    public String appliedLowerBone = "";
+
     // 動作状態
     public LegState state = LegState.SEARCHING;
 

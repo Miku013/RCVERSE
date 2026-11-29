@@ -55,6 +55,9 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
                 // モデルのHipボーン回転 (レイキャストと完全統合された単一関節角度を使用)
                 float yaw = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
                 hipBone.setRotY(yaw * Mth.DEG_TO_RAD);
+                leg.appliedHipBone = hipBone.getName();
+            } else {
+                leg.appliedHipBone = "NOT_FOUND:" + type.getHipBoneName();
             }
 
             // 2. Upperボーン (Z軸回転: 上下リフト差分 - 上に持ち上げる正しい回転方向)
@@ -63,6 +66,9 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
                 float rotZ = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
                 upperBone.setRotZ(rotZ);
                 upperBone.setRotX(0.0f);
+                leg.appliedUpperBone = upperBone.getName();
+            } else {
+                leg.appliedUpperBone = "NOT_FOUND:" + type.getUpperBoneName();
             }
 
             // 3. Lowerボーン (Z軸回転: 膝屈伸差分)
@@ -71,6 +77,9 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
                 float rotZ = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
                 lowerBone.setRotZ(rotZ);
                 lowerBone.setRotX(0.0f);
+                leg.appliedLowerBone = lowerBone.getName();
+            } else {
+                leg.appliedLowerBone = "NOT_FOUND:" + type.getLowerBoneName();
             }
         }
     }

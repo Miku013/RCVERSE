@@ -1,31 +1,67 @@
 package com.microdrone.mod.entity.hexapod;
 
 /**
- * 多脚戦車（Hexapod）の6本の脚の識別列挙型
- * ボーン名のプレフィックス、配置側（左/右）、初期ハの字角度、三脚歩行グループを定義
+ * 多脚戦車（Hexapod）の6本の脚の一意な識別列挙型
+ * レイキャストID、脚識別ID、左右、前後、モデルボーン名、初期ハの字角度、歩行グループを定義
  */
 public enum LegType {
-    // 180度正面合わせマトリクスとBlockbenchモデル配置を完全整合
-    // 画面上の前足(LF/RF)と後足(LR/RR)のボーンパーツを正しく1:1対応付け
-    LF("leg_lr", "左前脚", 30.0f, true, true),   // 画面の前足にあるボーン leg_lr
-    LM("leg_lm", "左中脚", 0.0f, true, false),   // 左中脚
-    LR("leg_lf", "左後脚", -30.0f, true, true),  // 画面の後足にあるボーン leg_lf
-    RF("leg_rr", "右前脚", -30.0f, false, false), // 画面の前足にあるボーン leg_rr
-    RM("leg_rm", "右中脚", 0.0f, false, true),   // 右中脚
-    RR("leg_rf", "右後脚", 30.0f, false, false); // 画面の後足にあるボーン leg_rf
+    LF("RAY_FL", "FRONT_LEFT", "leg_lr", "左前脚", 30.0f, LegSide.LEFT, LegPosition.FRONT, true),
+    LM("RAY_ML", "MIDDLE_LEFT", "leg_lm", "左中脚", 0.0f, LegSide.LEFT, LegPosition.MIDDLE, false),
+    LR("RAY_RL", "REAR_LEFT", "leg_lf", "左後脚", -30.0f, LegSide.LEFT, LegPosition.REAR, true),
+    RF("RAY_FR", "FRONT_RIGHT", "leg_rr", "右前脚", -30.0f, LegSide.RIGHT, LegPosition.FRONT, false),
+    RM("RAY_MR", "MIDDLE_RIGHT", "leg_rm", "右中脚", 0.0f, LegSide.RIGHT, LegPosition.MIDDLE, true),
+    RR("RAY_RR", "REAR_RIGHT", "leg_rf", "右後脚", 30.0f, LegSide.RIGHT, LegPosition.REAR, false);
 
+    // テキスト要件エイリアス
+    public static final LegType FRONT_LEFT = LF;
+    public static final LegType MIDDLE_LEFT = LM;
+    public static final LegType REAR_LEFT = LR;
+    public static final LegType FRONT_RIGHT = RF;
+    public static final LegType MIDDLE_RIGHT = RM;
+    public static final LegType REAR_RIGHT = RR;
+
+    public enum LegSide {
+        LEFT, RIGHT
+    }
+
+    public enum LegPosition {
+        FRONT, MIDDLE, REAR
+    }
+
+    private final String raycastId;
+    private final String legId;
     private final String bonePrefix;
     private final String displayName;
     private final float baseSpreadAngle; // 水平ハの字初期角（度）
-    private final boolean isLeftSide;
+    private final LegSide side;
+    private final LegPosition position;
     private final boolean isGroupA;      // 三脚歩行グループ (A or B)
 
-    LegType(String bonePrefix, String displayName, float baseSpreadAngle, boolean isLeftSide, boolean isGroupA) {
+    LegType(String raycastId, String legId, String bonePrefix, String displayName, float baseSpreadAngle, LegSide side, LegPosition position, boolean isGroupA) {
+        this.raycastId = raycastId;
+        this.legId = legId;
         this.bonePrefix = bonePrefix;
         this.displayName = displayName;
         this.baseSpreadAngle = baseSpreadAngle;
-        this.isLeftSide = isLeftSide;
+        this.side = side;
+        this.position = position;
         this.isGroupA = isGroupA;
+    }
+
+    public String getRaycastId() {
+        return raycastId;
+    }
+
+    public String getLegId() {
+        return legId;
+    }
+
+    public LegSide getSide() {
+        return side;
+    }
+
+    public LegPosition getPosition() {
+        return position;
     }
 
     public String getBonePrefix() {
@@ -41,7 +77,7 @@ public enum LegType {
     }
 
     public boolean isLeftSide() {
-        return isLeftSide;
+        return side == LegSide.LEFT;
     }
 
     public boolean isGroupA() {
@@ -66,30 +102,28 @@ public enum LegType {
 
     /**
      * Blockbenchモデル基準の初期Hipピボット座標 (車体ローカル: メートル単位)
-     * 180度正面合わせマトリクスと整合した操作ボーン(LF->leg_lr, LR->leg_lf)の実ピボット
      */
     public net.minecraft.world.phys.Vec3 getInitialHipPos() {
-        double x = (isLeftSide ? -8.0 : 8.0) / 16.0;
+        double x = (isLeftSide() ? -8.0 : 8.0) / 16.0;
         double y = 10.0 / 16.0;
         double z = switch (this) {
-            case LF, RF -> -7.0 / 16.0; // 操作ボーン leg_lr / leg_rr (180度回転で画面前足)
+            case LF, RF -> -7.0 / 16.0;
             case LM, RM -> -1.0 / 16.0;
-            case LR, RR -> 5.0 / 16.0;  // 操作ボーン leg_lf / leg_rf (180度回転で画面後足)
+            case LR, RR -> 5.0 / 16.0;
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
 
     /**
      * Blockbenchモデル基準の初期足先レスト接地座標 (車体ローカル: メートル単位)
-     * 初期ハの字展開角 (±30度) を反映した公称着地地点
      */
     public net.minecraft.world.phys.Vec3 getInitialTipRestPos() {
-        double x = (isLeftSide ? -18.97062 : 18.97062) / 16.0;
+        double x = (isLeftSide() ? -18.97062 : 18.97062) / 16.0;
         double y = 0.0;
         double z = switch (this) {
-            case LF, RF -> -12.48531 / 16.0; // 画面前足の足先 (180度回転で前方へ合致)
-            case LM, RM -> -1.0 / 16.0;      // 真横展開
-            case LR, RR -> 10.48531 / 16.0;  // 画面後足の足先 (180度回転で後方へ合致)
+            case LF, RF -> -12.48531 / 16.0;
+            case LM, RM -> -1.0 / 16.0;
+            case LR, RR -> 10.48531 / 16.0;
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
