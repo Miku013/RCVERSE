@@ -62,6 +62,10 @@ public class HexapodLeg {
     // 接地リーチ限界判定
     public boolean isReachable = true;
 
+    // 停止時のワールド足場ロック (Stance Foot Locking: 段差や傾斜での踏ん張りキープ)
+    public Vec3 lockedStanceWorldPos = null;
+    public boolean isStanceLocked = false;
+
     // レイキャスト情報
     public Vec3 raycastStart = Vec3.ZERO;
     public Vec3 raycastEnd = Vec3.ZERO;

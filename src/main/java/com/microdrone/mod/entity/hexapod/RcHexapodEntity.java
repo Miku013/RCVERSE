@@ -778,7 +778,26 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 足先マスター目標ローカル座標 (Blockbench公称レスト位置 + 歩行オフセット)
             // 進行方向マトリクス(180度正面合わせ)と連動し、前進時に足先が前方に正しくスイングするよう符号を整合
             Vec3 stepOffset = new Vec3(step.localOffset().x, step.localOffset().y, -step.localOffset().z);
-            Vec3 targetTipLocal = restTipLocal.add(stepOffset);
+            Vec3 targetTipLocal;
+
+            // ワールド足場ロック機構 (Stance Foot Locking: 停止時も段差上面や地面の接地座標をホールド)
+            if (!isMoving && getTestStep() == 0 && !isIkTestMode() && leg.lockedStanceWorldPos != null) {
+                Vec3 lockedLocal = transformWorldToLocal(bodyPos, leg.lockedStanceWorldPos, rotMat);
+                // Hipからの水平距離をチェック (脚の可動リーチ限界: 1.5m以内)
+                double distSq = Math.pow(lockedLocal.x - hipLocal.x, 2) + Math.pow(lockedLocal.z - hipLocal.z, 2);
+                if (distSq <= 1.5 * 1.5) {
+                    targetTipLocal = lockedLocal;
+                    // 前後変位 (zStroke) をロック位置から逆算してHipYawを安定維持
+                    stepOffset = new Vec3(targetTipLocal.x - restTipLocal.x, 0, -(targetTipLocal.z - restTipLocal.z));
+                    leg.isStanceLocked = true;
+                } else {
+                    leg.isStanceLocked = false;
+                    leg.lockedStanceWorldPos = null;
+                    targetTipLocal = restTipLocal.add(stepOffset);
+                }
+            } else {
+                targetTipLocal = restTipLocal.add(stepOffset);
+            }
 
             // =========================================================================
             // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (足先マスターから直接照射)
@@ -813,6 +832,15 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             if (leg.state == LegState.STANCE && leg.isGrounded) {
                 // 接地中 (STANCE): 地面の凹凸に合わせて足先高さを密着追従
                 targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
+
+                // ワールド足場ロックの記憶・更新 (停止時にこの接地点を踏みしめ続ける)
+                if (leg.groundHitPos != null && leg.groundHitPos != Vec3.ZERO) {
+                    leg.lockedStanceWorldPos = leg.groundHitPos;
+                }
+            } else if (leg.state == LegState.SWING) {
+                // スイング中はロック解除
+                leg.lockedStanceWorldPos = null;
+                leg.isStanceLocked = false;
             }
 
             // 50度以上急傾斜時の耐倒踏ん張りスタンス (Anti-Rollover Bracing)
@@ -930,6 +958,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         Vector3f v = new Vector3f((float) lx, (float) ly, (float) lz);
         rotMat.transformPosition(v);
         return new Vec3(origin.x + v.x, origin.y + v.y, origin.z + v.z);
+    }
+
+    private Vec3 transformWorldToLocal(Vec3 origin, Vec3 worldPos, Matrix4f rotMat) {
+        Matrix4f inv = new Matrix4f(rotMat).invert();
+        Vector3f v = new Vector3f((float) (worldPos.x - origin.x), (float) (worldPos.y - origin.y), (float) (worldPos.z - origin.z));
+        inv.transformPosition(v);
+        return new Vec3(v.x, v.y, v.z);
     }
 
     // -------------------------------------------------------------
