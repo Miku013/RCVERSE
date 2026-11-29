@@ -43,13 +43,13 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
         super.setCustomAnimations(animatable, instanceId, animationState);
 
         // 0. 車体ボディのロール・ピッチ傾斜適応 (第6段階: AdaptiveBodyStabilizer)
-        // 初期回転(initialSnapshot)を完全維持し、地形適応傾斜差分のみを加算
+        // 初期回転(initialSnapshot)を完全維持し、地形適応傾斜差分を地形に沿って正しく加算
         GeoBone bodyBone = this.getAnimationProcessor().getBone("body");
         if (bodyBone != null) {
             float baseRotX = bodyBone.getInitialSnapshot().getRotX();
             float baseRotZ = bodyBone.getInitialSnapshot().getRotZ();
-            bodyBone.setRotX(baseRotX + animatable.bodyPitch * Mth.DEG_TO_RAD);
-            bodyBone.setRotZ(baseRotZ + animatable.bodyRoll * Mth.DEG_TO_RAD);
+            bodyBone.setRotX(baseRotX - animatable.bodyPitch * Mth.DEG_TO_RAD);
+            bodyBone.setRotZ(baseRotZ - animatable.bodyRoll * Mth.DEG_TO_RAD);
         }
 
         // 6本の脚のボーン角度を反映
