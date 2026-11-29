@@ -765,6 +765,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 double yOff = Math.max(0, Math.cos(time) * 0.20);
                 step = new HexapodGait.StepResult(new Vec3(0, yOff, zOff), LegState.SWING);
             } else if (isMoving) {
+                leg.isStanceLocked = false;
+                leg.lockedStanceWorldPos = null;
                 GaitMode mode = getGaitMode();
                 // 第5段階 & 第7段階: 障害物・段差高さとADAPTIVEブレンド比率を渡し、滑らかな自律適応歩行を実行
                 double obsHeight = (leg.terrainInfo != null && leg.terrainInfo.hasObstacleAhead()) ? leg.terrainInfo.stepHeight() : 0.0;
@@ -783,14 +785,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // ワールド足場ロック機構 (Stance Foot Locking: 停止時も段差上面や地面の接地座標をホールド)
             if (!isMoving && getTestStep() == 0 && !isIkTestMode() && leg.lockedStanceWorldPos != null) {
                 Vec3 lockedLocal = transformWorldToLocal(bodyPos, leg.lockedStanceWorldPos, rotMat);
-                // Hipからの水平距離をチェック (脚の可動リーチ限界: 1.5m以内)
+                // 自然な可動範囲の厳格な制限 (前後差分が0.30m以内、横差分が0.35m以内、かつHipからの水平距離が1.1m以内)
+                double deltaZ = Math.abs(lockedLocal.z - restTipLocal.z);
+                double deltaX = Math.abs(lockedLocal.x - restTipLocal.x);
                 double distSq = Math.pow(lockedLocal.x - hipLocal.x, 2) + Math.pow(lockedLocal.z - hipLocal.z, 2);
-                if (distSq <= 1.5 * 1.5) {
+
+                if (deltaZ <= 0.30 && deltaX <= 0.35 && distSq <= 1.1 * 1.1) {
                     targetTipLocal = lockedLocal;
                     // 前後変位 (zStroke) をロック位置から逆算してHipYawを安定維持
                     stepOffset = new Vec3(targetTipLocal.x - restTipLocal.x, 0, -(targetTipLocal.z - restTipLocal.z));
                     leg.isStanceLocked = true;
                 } else {
+                    // 可動域を超えた (機体が移動して離れた) 場合は古い足場を即座に破棄し、直下へ再接地
                     leg.isStanceLocked = false;
                     leg.lockedStanceWorldPos = null;
                     targetTipLocal = restTipLocal.add(stepOffset);
@@ -872,7 +878,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 外側への足場展開・ワイドスタンス時のHipYaw外開き適応
             double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
             if (Math.abs(xSpread) > 0.05) {
-                float spreadAngle = (float) (xSpread * 20.0);
+                float spreadAngle = (float) (Mth.clamp(xSpread, -0.25, 0.25) * 20.0);
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
                     leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
@@ -884,6 +890,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張
                 leg.targetHipYaw += (type.isLeftSide() ? -12.0f : 12.0f);
             }
+
+            // 安全リミッター: HipYawが最大±35度を超えてボーンが裏返るのを機械的に完全防止
+            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -35.0f, 35.0f);
 
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
