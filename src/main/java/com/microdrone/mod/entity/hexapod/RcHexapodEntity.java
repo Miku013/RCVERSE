@@ -590,8 +590,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
                 }
 
-                // 1. レイキャスト側: 標準位相
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
+                // 1. レイキャスト側: 標準位相 (前進・後進のアニメーション方向を反転)
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, -fwd, -str, mode);
                 leg.state = step.state();
                 leg.isReachable = true;
 
