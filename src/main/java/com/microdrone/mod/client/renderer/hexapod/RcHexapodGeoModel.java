@@ -52,15 +52,15 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + 前方スイング差分)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルのHipボーン回転 (GeckoLibの-rotation.y符号反転に合致させ、外側ハの字展開 + 前方スイング)
-                float yaw = -(type.getBaseSpreadAngle() + leg.modelHipYaw);
+                // モデルのHipボーン回転 (レイキャストと完全統合された単一関節角度を使用)
+                float yaw = -(type.getBaseSpreadAngle() + leg.currentHipYaw);
                 hipBone.setRotY(yaw * Mth.DEG_TO_RAD);
             }
 
             // 2. Upperボーン (Z軸回転: 上下リフト差分 - 上に持ち上げる正しい回転方向)
             GeoBone upperBone = this.getAnimationProcessor().getBone(type.getUpperBoneName());
             if (upperBone != null) {
-                float rotZ = (type.isLeftSide() ? leg.modelUpperPitch : -leg.modelUpperPitch) * Mth.DEG_TO_RAD;
+                float rotZ = (type.isLeftSide() ? leg.currentUpperPitch : -leg.currentUpperPitch) * Mth.DEG_TO_RAD;
                 upperBone.setRotZ(rotZ);
                 upperBone.setRotX(0.0f);
             }
@@ -68,7 +68,7 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             // 3. Lowerボーン (Z軸回転: 膝屈伸差分)
             GeoBone lowerBone = this.getAnimationProcessor().getBone(type.getLowerBoneName());
             if (lowerBone != null) {
-                float rotZ = (type.isLeftSide() ? leg.modelLowerPitch : -leg.modelLowerPitch) * Mth.DEG_TO_RAD;
+                float rotZ = (type.isLeftSide() ? leg.currentLowerPitch : -leg.currentLowerPitch) * Mth.DEG_TO_RAD;
                 lowerBone.setRotZ(rotZ);
                 lowerBone.setRotX(0.0f);
             }

@@ -590,8 +590,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
                 }
 
-                // 1. レイキャスト側: 標準位相 (前進・後進のアニメーション方向を反転)
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, -fwd, -str, mode);
+                // 1. 歩行サイクル計算 (ドキュメントに準拠した一本化された正規パイプライン)
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
                 leg.state = step.state();
                 leg.isReachable = true;
 
@@ -604,18 +604,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.targetUpperPitch = liftPitch;
                 leg.targetLowerPitch = -liftPitch * 0.8f;
 
-                // 2. モデル描画側: 
-                // レイキャスト側と100%同一の脚タイプでゲイト計算を実行
-                // ゲーム内でリアルタイム調整可能な位相オフセット (getModelPhaseOffset()) を加算
-                HexapodGait.StepResult modelStep = HexapodGait.calculateFootStep(type, this.walkPhase + getModelPhaseOffset(), fwd, str, mode);
-                double mZStroke = modelStep.localOffset().z;
-                float mSwingYaw = (float) (mZStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
-                leg.targetModelHipYaw = type.isLeftSide() ? mSwingYaw : -mSwingYaw;
-
-                double mYLift = modelStep.localOffset().y;
-                float mLiftPitch = (float) (mYLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
-                leg.targetModelUpperPitch = mLiftPitch;
-                leg.targetModelLowerPitch = -mLiftPitch * 0.8f;
+                // モデル描画側へ100%同一の関節目標角度を完全同期
+                leg.targetModelHipYaw = leg.targetHipYaw;
+                leg.targetModelUpperPitch = leg.targetUpperPitch;
+                leg.targetModelLowerPitch = leg.targetLowerPitch;
             } else if (isTerrainAdaptMode() && leg.isGrounded) {
                 // 地形接地適応時: 地面の高低差に応じて脚を自然に屈伸
                 double heightDiff = leg.groundHitPos.y - (bodyPos.y);
@@ -671,24 +663,24 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // Hipの総ヨー角 (RcHexapodGeoModelのボーン回転角と100%完全同一)
             // Blockbenchモデルのハの字展開と歩行スイングを同一の回転数式で完全同期
-            double totalYawRad = (type.getBaseSpreadAngle() + leg.currentHipYaw) * Mth.DEG_TO_RAD;
-            double cosYaw = Math.cos(totalYawRad);
-            double sinYaw = Math.sin(totalYawRad);
+            double boneYawRad = -(type.getBaseSpreadAngle() + leg.currentHipYaw) * Mth.DEG_TO_RAD;
+            double cosYaw = Math.cos(boneYawRad);
+            double sinYaw = Math.sin(boneYawRad);
 
             // 上下リフト (足上げ) の反映
             double liftY = (leg.currentUpperPitch / 25.0) * HexapodGait.DEFAULT_STEP_HEIGHT;
 
-            // 各関節のローカル座標 (BlockbenchボーンのY軸回転行列 rx = dx*cos, rz = -dx*sin に100%完全同期)
+            // 各関節のローカル座標 (BlockbenchボーンのY軸回転行列 rx = dx*cos, rz = dx*sin に100%完全同期)
             double uLocX = localHipX + upperDx * cosYaw;
-            double uLocZ = localHipZ - upperDx * sinYaw;
+            double uLocZ = localHipZ + upperDx * sinYaw;
 
             double lLocX = localHipX + lowerDx * cosYaw;
             double lLocY = localHipY + lowerDy + liftY * 0.5;
-            double lLocZ = localHipZ - lowerDx * sinYaw;
+            double lLocZ = localHipZ + lowerDx * sinYaw;
 
             double tLocX = localHipX + tipDx * cosYaw;
             double tLocY = localHipY + tipDy + liftY;
-            double tLocZ = localHipZ - tipDx * sinYaw;
+            double tLocZ = localHipZ + tipDx * sinYaw;
 
             // ローカル座標の保存
             leg.localHipPos = new Vec3(localHipX, localHipY, localHipZ);
