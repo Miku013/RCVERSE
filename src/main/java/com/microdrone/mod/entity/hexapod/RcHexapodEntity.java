@@ -109,6 +109,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float inputSteer = 0.0f;
     public float walkPhase = 0.0f;
 
+    // 車体姿勢安定化 (第6段階: AdaptiveBodyStabilizer)
+    public float bodyRoll = 0.0f;
+    public float bodyPitch = 0.0f;
+    public float targetBodyRoll = 0.0f;
+    public float targetBodyPitch = 0.0f;
+
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
 
@@ -667,32 +673,28 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     }
 
     /**
-     * 接地している脚の平均接地Y座標に基づいて車体高さを安定化 (サスペンション制御)
+     * 接地している脚の平均接地Y座標および左右・前後の傾斜に基づいて車体姿勢・高さを安定化
+     * (第6段階: AdaptiveBodyStabilizer 統合)
      * setPosによるパケットテレポートワープを完全排除し、move()の速度ベクトルで滑らかに追従
      */
     private void applyBodyHeightSuspension() {
-        double totalGroundY = 0;
-        int groundedCount = 0;
-        for (HexapodLeg leg : legs) {
-            if (leg.isGrounded && leg.isReachable) {
-                totalGroundY += leg.groundHitPos.y;
-                groundedCount++;
-            }
-        }
+        AdaptiveBodyStabilizer.BodyPose pose = AdaptiveBodyStabilizer.calculateAdaptivePose(legs, this.position());
+        this.targetBodyRoll = pose.rollDeg();
+        this.targetBodyPitch = pose.pitchDeg();
 
-        if (groundedCount >= 3) {
-            double avgGroundY = totalGroundY / groundedCount;
-            // 基準車体高さ: 車体底面(足底)が接地面と一致するよう基準高さを適正化
-            double targetBodyY = avgGroundY;
-            double currentY = this.getY();
-            double diffY = targetBodyY - currentY;
+        // ロール・ピッチ角の滑らかな補間 (Lerp)
+        this.bodyRoll += (this.targetBodyRoll - this.bodyRoll) * 0.20f;
+        this.bodyPitch += (this.targetBodyPitch - this.bodyPitch) * 0.20f;
 
-            // 仮想エアサスペンション: 高さ差分に応じた滑らかな垂直速度をmove直前に付与
-            if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
-                double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
-                Vec3 cur = this.getDeltaMovement();
-                this.setDeltaMovement(cur.x, springSpeed, cur.z);
-            }
+        // 仮想エアサスペンション: 高さ差分に応じた滑らかな垂直速度をmove直前に付与
+        double targetBodyY = pose.targetCenterY();
+        double currentY = this.getY();
+        double diffY = targetBodyY - currentY;
+
+        if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
+            double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
+            Vec3 cur = this.getDeltaMovement();
+            this.setDeltaMovement(cur.x, springSpeed, cur.z);
         }
     }
 

@@ -42,6 +42,16 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
     public void setCustomAnimations(RcHexapodEntity animatable, long instanceId, AnimationState<RcHexapodEntity> animationState) {
         super.setCustomAnimations(animatable, instanceId, animationState);
 
+        // 0. 車体ボディのロール・ピッチ傾斜適応 (第6段階: AdaptiveBodyStabilizer)
+        // 初期回転(initialSnapshot)を完全維持し、地形適応傾斜差分のみを加算
+        GeoBone bodyBone = this.getAnimationProcessor().getBone("body");
+        if (bodyBone != null) {
+            float baseRotX = bodyBone.getInitialSnapshot().getRotX();
+            float baseRotZ = bodyBone.getInitialSnapshot().getRotZ();
+            bodyBone.setRotX(baseRotX + animatable.bodyPitch * Mth.DEG_TO_RAD);
+            bodyBone.setRotZ(baseRotZ + animatable.bodyRoll * Mth.DEG_TO_RAD);
+        }
+
         // 6本の脚のボーン角度を反映
         // 注意: GeckoLib 4では setRot はモデルの初期回転(initialSnapshot)に加算されるため、
         // 静止時は 0.0f (差分ゼロ) を渡すことで Blockbench の美しい初期ハの字ポーズが100%維持される。
