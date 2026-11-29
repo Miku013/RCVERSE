@@ -652,13 +652,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         // 6脚の各関節位置計算とレイキャスト（常時更新）
         updateLegPhysicsAndRaycasts();
 
-        // 地形接地適応および移動時の車体高さサスペンション制御 (moveの直前に速度として滑らかに付与)
-        if (isTerrainAdaptMode() || moveMagnitude > 0.05f) {
-            applyBodyHeightSuspension();
-        } else if (!this.isNoGravity() && !this.onGround()) {
-            // 静止時かつ空中の場合の簡易重力
-            this.setDeltaMovement(this.getDeltaMovement().add(0, -0.04, 0));
-        }
+        // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
+        applyBodyHeightSuspension();
 
         // 物理移動の実行 (setPosを使わずmoveのみで移動することで、補間が滑らかになり画面のガタつきを完全排除)
         this.move(MoverType.SELF, this.getDeltaMovement());
@@ -809,11 +804,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (Hipから足先への3D走査 & 下方向走査)
             // =========================================================================
             Vec3 hipWorldPos = transformLocalToWorld(bodyPos, hipLocal.x, hipLocal.y, hipLocal.z, rotMat);
+            // チャタリング防止: 補正手前の理想足先位置に向かってレイキャストを照射することで、安定した壁面接触を維持
+            Vec3 idealTipLocal = restTipLocal.add(stepOffset);
+            Vec3 idealTipWorld = transformLocalToWorld(bodyPos, idealTipLocal.x, idealTipLocal.y, idealTipLocal.z, rotMat);
             Vec3 targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
             Vec3 moveDir = this.getDeltaMovement();
 
             // 地形認識 (TerrainAnalyzer: 空間3Dレイキャストによる壁面突っ張り検知 & 足先仮想球体めり込み防止)
-            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, hipWorldPos, targetTipWorld, moveDir);
+            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, hipWorldPos, idealTipWorld, moveDir);
             leg.terrainInfo = terrain;
 
             // 足場候補探索 (FootPlacementPlanner)

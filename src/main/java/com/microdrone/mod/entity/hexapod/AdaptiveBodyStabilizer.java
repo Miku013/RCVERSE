@@ -11,12 +11,13 @@ import net.minecraft.world.phys.Vec3;
 public class AdaptiveBodyStabilizer {
 
     public static final float MAX_TILT_ANGLE = 55.0f;     // 最大傾斜角リミット (度: 1ブロック段差や急斜面に対応)
-    public static final float BRACE_TRIGGER_ANGLE = 48.0f; // 耐倒踏ん張りスタンス発動閾値 (度)
+    public static final float BRACE_TRIGGER_ANGLE = 18.0f; // 片側乗り上げ・急傾斜での耐倒踏ん張りスタンス発動閾値 (度)
     public static final double VEHICLE_WIDTH = 1.8;       // 車体基準全幅 (m)
     public static final double VEHICLE_LENGTH = 1.4;      // 車体基準前後長 (m)
+    public static final double NOMINAL_RIDE_HEIGHT = 0.625; // 基準地上高 (10/16m: 車体が地面に沈み込むのを完全防止)
 
     /**
-     * 車体傾斜が50度以上の急斜面に達し、耐倒踏ん張りスタンスが必要か判定
+     * 車体傾斜が閾値(18度)以上に達し、耐倒踏ん張りスタンスが必要か判定
      */
     public static boolean isBracingRequired(float rollDeg, float pitchDeg) {
         return Math.abs(rollDeg) >= BRACE_TRIGGER_ANGLE || Math.abs(pitchDeg) >= BRACE_TRIGGER_ANGLE;
@@ -50,6 +51,11 @@ public class AdaptiveBodyStabilizer {
 
         for (HexapodLeg leg : legs) {
             if (leg.isGrounded && leg.isReachable) {
+                // 壁面接触脚 (isWallContact) は垂直壁面の途中のため、地面高さの平均計算から除外 (ガタつき防止)
+                if (leg.terrainInfo != null && leg.terrainInfo.isWallContact()) {
+                    continue;
+                }
+
                 double groundY = leg.groundHitPos.y;
                 totalGroundSum += groundY;
                 totalCount++;
@@ -73,8 +79,8 @@ public class AdaptiveBodyStabilizer {
             }
         }
 
-        // 接地脚が3本未満の場合は水平姿勢を維持
-        if (totalCount < 3) {
+        // 接地脚が2本以下の場合は現在の高さを維持
+        if (totalCount < 2) {
             return new BodyPose(0.0f, 0.0f, bodyPos.y);
         }
 
@@ -100,6 +106,7 @@ public class AdaptiveBodyStabilizer {
             pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
         }
 
-        return new BodyPose(roll, pitch, avgCenterY);
+        // 地面の平均高さ ＋ 基準地上高 (NOMINAL_RIDE_HEIGHT) で適正な車高を常時維持
+        return new BodyPose(roll, pitch, avgCenterY + NOMINAL_RIDE_HEIGHT);
     }
 }
