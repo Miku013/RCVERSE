@@ -337,6 +337,27 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         return legs[type.ordinal()];
     }
 
+    /**
+     * WAVE MODE において、現在スイング中の脚以外の支持脚（最大5本）が安全に車体を支えているか判定
+     * 仕様書 2-2: 「脚を動かす前に、残りの脚による支持が十分であることを確認する」
+     */
+    public boolean isWaveSupportSufficient(LegType swingingLeg) {
+        int leftGrounded = 0;
+        int rightGrounded = 0;
+        for (HexapodLeg leg : legs) {
+            if (leg.getType() == swingingLeg) continue; // スイング中の遊脚は除外
+            if (leg.isGrounded && leg.isReachable) {
+                if (leg.getType().isLeftSide()) {
+                    leftGrounded++;
+                } else {
+                    rightGrounded++;
+                }
+            }
+        }
+        // 最低3脚以上が接地し、かつ左右両側にそれぞれ1脚以上が存在すること
+        return (leftGrounded + rightGrounded >= 3) && (leftGrounded >= 1 && rightGrounded >= 1);
+    }
+
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
@@ -551,11 +572,30 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         if (moveMagnitude > 0.05f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
-            // 歩行位相の進行: WAVEモードは6脚逐次制御のため、確実に足を運ぶテンポに調整
-            float phaseStep = (effectiveMode == GaitMode.WAVE) ? (moveMagnitude * 0.055f) : (moveMagnitude * 0.075f);
-            this.walkPhase += phaseStep;
-            if (this.walkPhase >= 1.0f) {
-                this.walkPhase -= 1.0f;
+            // 歩行位相の進行制御
+            boolean canAdvance = true;
+            if (effectiveMode == GaitMode.WAVE) {
+                LegType swingingLeg = HexapodGait.getWaveSwingingLeg(this.walkPhase);
+                // 1. 仕様書要件: 脚を動かす前に、残りの脚による支持が十分であることを確認する
+                if (!isWaveSupportSufficient(swingingLeg)) {
+                    canAdvance = false; // 安全な支持が確認できるまで位相進行を待機
+                } else {
+                    // 2. 仕様書要件: 接地確認後に次の脚へ進む (スロット末尾での着地待ち)
+                    float slotProgress = HexapodGait.getWaveSlotProgress(this.walkPhase);
+                    HexapodLeg legObj = getLeg(swingingLeg);
+                    if (slotProgress >= 0.90f && legObj != null && !legObj.isGrounded) {
+                        canAdvance = false; // 足が地面を捉えるまで次脚への遷移をホールド
+                    }
+                }
+            }
+
+            if (canAdvance) {
+                // WAVEモードは6脚逐次制御のため、着実なテンポに調整
+                float phaseStep = (effectiveMode == GaitMode.WAVE) ? (moveMagnitude * 0.050f) : (moveMagnitude * 0.075f);
+                this.walkPhase += phaseStep;
+                if (this.walkPhase >= 1.0f) {
+                    this.walkPhase -= 1.0f;
+                }
             }
 
             // 車体旋回

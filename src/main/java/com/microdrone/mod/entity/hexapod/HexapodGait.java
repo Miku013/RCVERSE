@@ -100,6 +100,32 @@ public class HexapodGait {
     }
 
     /**
+     * 指定された位相においてWAVE MODEで現在スイング中（遊脚）の脚を取得
+     */
+    public static LegType getWaveSwingingLeg(float globalPhase) {
+        float phase = globalPhase - (float) Math.floor(globalPhase);
+        int slot = (int) (phase * 6.0f);
+        slot = Mth.clamp(slot, 0, 5);
+        return switch (slot) {
+            case 0 -> LegType.LF;
+            case 1 -> LegType.RM;
+            case 2 -> LegType.LR;
+            case 3 -> LegType.RF;
+            case 4 -> LegType.LM;
+            case 5 -> LegType.RR;
+            default -> LegType.LF;
+        };
+    }
+
+    /**
+     * 現在のスロット内におけるスイング進行度 (0.0f 〜 1.0f) を取得
+     */
+    public static float getWaveSlotProgress(float globalPhase) {
+        float phase = globalPhase - (float) Math.floor(globalPhase);
+        return (phase * 6.0f) % 1.0f;
+    }
+
+    /**
      * WAVE MODE (逐次歩行) の軌道を計算
      * 1脚のみがスイングし、残る5脚で車体を100%支持する低速・超安定歩行
      */
