@@ -590,15 +590,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
                 }
 
-                // 1. 歩行サイクル計算 (前後の歩行パラメータを入れ替え: LF ⟷ LR, RF ⟷ RR)
-                LegType paramType = switch (type) {
-                    case LF -> LegType.LR;
-                    case LR -> LegType.LF;
-                    case RF -> LegType.RR;
-                    case RR -> LegType.RF;
-                    default -> type;
-                };
-                HexapodGait.StepResult step = HexapodGait.calculateFootStep(paramType, this.walkPhase, fwd, str, mode);
+                // 1. 歩行サイクル計算 (ドキュメントに準拠した一本化された正規パイプライン)
+                HexapodGait.StepResult step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
                 leg.state = step.state();
                 leg.isReachable = true;
 

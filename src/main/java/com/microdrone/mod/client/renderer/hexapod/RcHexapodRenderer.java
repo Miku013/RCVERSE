@@ -30,9 +30,12 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
 
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
-        // 視覚的デバッグ描画 (モデルと同一の補間マトリクス内で描画し、移動・旋回ズレを防止)
+        // 視覚的デバッグ描画 (180度反転を適用して前後のレイキャストパーツをガシャッと入れ替え、モデル脚と完全合体)
         if (entity.isDebugMode()) {
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
             HexapodDebugRenderer.render(entity, poseStack, bufferSource);
+            poseStack.popPose();
         }
 
         poseStack.popPose();
