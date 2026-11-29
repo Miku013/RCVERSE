@@ -115,6 +115,15 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float targetBodyRoll = 0.0f;
     public float targetBodyPitch = 0.0f;
 
+    // 車体適応型サスペンション沈み込みオフセット (段差乗り上げ時にヒットボックス跳ね上がりを吸収し足を接地)
+    public float bodyYOffset = 0.0f;
+    public float bodyYOffsetO = 0.0f;
+    public float targetBodyYOffset = 0.0f;
+
+    public float getBodyYOffset(float partialTick) {
+        return Mth.lerp(partialTick, this.bodyYOffsetO, this.bodyYOffset);
+    }
+
     // ADAPTIVE自律適応歩行 (第7段階: Gait Blending)
     public float adaptiveBlend = 0.0f; // 0.0f=TRIPOD, 1.0f=WAVE
     public float targetAdaptiveBlend = 0.0f;
@@ -532,6 +541,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     @Override
     public void tick() {
         super.tick();
+        this.bodyYOffsetO = this.bodyYOffset;
 
         // 操縦入力の取得 (サーバー・クライアント共通)
         float fwd;
@@ -711,6 +721,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         double currentY = this.getY();
         double diffY = targetBodyY - currentY;
 
+        // 適応型車高サスペンション沈み込み:
+        // 段差乗り上げ時、ヒットボックスの物理Y跳ね上がりに対し、
+        // モデル・脚を全脚接地平均まで下げることで、地面側の足が届かない浮遊を完全解消
+        this.targetBodyYOffset = (float) Mth.clamp(diffY, -0.65, 0.05);
+        this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.25f;
+
         if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
             double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
             Vec3 cur = this.getDeltaMovement();
@@ -780,12 +796,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // ワールド足場ロック機構 (Stance Foot Locking: 停止時も段差上面や地面の接地座標をホールド)
             if (!isMoving && getTestStep() == 0 && !isIkTestMode() && leg.lockedStanceWorldPos != null) {
                 Vec3 lockedLocal = transformWorldToLocal(bodyPos, leg.lockedStanceWorldPos, rotMat);
-                // 自然な可動範囲の厳格な制限 (前後差分が0.30m以内、横差分が0.35m以内、かつHipからの水平距離が1.1m以内)
+                // 自然な可動範囲の厳格な制限 (前後差分が0.40m以内、横差分が0.45m以内、かつHipからの水平距離が1.25m以内)
                 double deltaZ = Math.abs(lockedLocal.z - restTipLocal.z);
                 double deltaX = Math.abs(lockedLocal.x - restTipLocal.x);
                 double distSq = Math.pow(lockedLocal.x - hipLocal.x, 2) + Math.pow(lockedLocal.z - hipLocal.z, 2);
 
-                if (deltaZ <= 0.30 && deltaX <= 0.35 && distSq <= 1.1 * 1.1) {
+                if (deltaZ <= 0.40 && deltaX <= 0.45 && distSq <= 1.25 * 1.25) {
                     targetTipLocal = lockedLocal;
                     // 前後変位 (zStroke) をロック位置から逆算してHipYawを安定維持
                     stepOffset = new Vec3(targetTipLocal.x - restTipLocal.x, 0, -(targetTipLocal.z - restTipLocal.z));
@@ -854,19 +870,22 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.isStanceLocked = false;
             }
 
-            // 50度以上急傾斜時の耐倒踏ん張りスタンス (Anti-Rollover Bracing)
-            boolean isBracing = AdaptiveBodyStabilizer.isBracingRequired(this.bodyRoll, this.bodyPitch);
+            // 傾斜時、または段差乗り上げ車高沈み込み時の耐倒踏ん張りスタンス (Anti-Rollover Bracing)
+            boolean isAngleBracing = AdaptiveBodyStabilizer.isBracingRequired(this.bodyRoll, this.bodyPitch);
+            boolean isHeightBracing = Math.abs(this.bodyYOffset) > 0.15f; // 段差乗り上げで車体が沈み込んでいる
+            boolean isBracing = isAngleBracing || isHeightBracing;
             boolean isDownhillLeg = false;
             if (isBracing) {
                 // 倒れそうな側 (谷側・低い側) の脚を特定
                 boolean lowRoll = (this.bodyRoll > 0 && type.isLeftSide()) || (this.bodyRoll < 0 && !type.isLeftSide());
                 boolean lowPitch = (this.bodyPitch > 0 && type.getPosition() == LegType.LegPosition.REAR)
                         || (this.bodyPitch < 0 && type.getPosition() == LegType.LegPosition.FRONT);
-                isDownhillLeg = lowRoll || lowPitch;
+                boolean isLowGround = leg.isGrounded && (leg.groundHitPos.y < this.getY() - 0.2);
+                isDownhillLeg = lowRoll || lowPitch || isLowGround;
 
                 if (isDownhillLeg) {
                     // 谷側の脚を外側へ大きく押し出してワイドスタンス化 (突っ張り棒効果)
-                    double pushOutX = type.isLeftSide() ? -0.25 : 0.25;
+                    double pushOutX = type.isLeftSide() ? -0.30 : 0.30;
                     targetTipLocal = targetTipLocal.add(pushOutX, 0, 0);
                 }
             }
@@ -883,7 +902,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 外側への足場展開・ワイドスタンス時のHipYaw外開き適応
             double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
             if (Math.abs(xSpread) > 0.05) {
-                float spreadAngle = (float) (Mth.clamp(xSpread, -0.25, 0.25) * 20.0);
+                float spreadAngle = (float) (Mth.clamp(xSpread, -0.30, 0.30) * 20.0);
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
                     leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
@@ -894,11 +913,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             if (isBracing && isDownhillLeg) {
                 // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張 (ワイドスタンス踏ん張り)
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
-                    // 前脚: 外側前方へガバッと開く (左前=+18度, 右前=-18度)
-                    leg.targetHipYaw += (type.isLeftSide() ? 18.0f : -18.0f);
+                    // 前脚: 外側前方へガバッと開く (左前=+22度, 右前=-22度)
+                    leg.targetHipYaw += (type.isLeftSide() ? 22.0f : -22.0f);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
-                    // 後脚: 外側後方へガバッと開く (左後=-18度, 右後=+18度)
-                    leg.targetHipYaw += (type.isLeftSide() ? -18.0f : 18.0f);
+                    // 後脚: 外側後方へガバッと開く (左後=-22度, 右後=+22度)
+                    leg.targetHipYaw += (type.isLeftSide() ? -22.0f : 22.0f);
+                } else {
+                    // 中脚: 外側真横へ突っ張る
+                    leg.targetHipYaw += (type.isLeftSide() ? 10.0f : -10.0f);
                 }
             }
 
@@ -910,17 +932,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             if (leg.state == LegState.STANCE && leg.isGrounded) {
                 // 残差サスペンション方式: 車体ボディのロール・ピッチ傾斜による幾何学的足先高さを正確に差し引き、
                 // 車体が傾いた後に残るわずかな凹凸 (残差) のみを変位吸収 (二重補正・めり込みの完全解消)
-                double nominalGroundY = -0.625; // 平地での基準地上高 (-10/16m)
+                double nominalGroundY = 0.0; // Blockbenchモデルの足先公称接地Yは0.0 (足元基準)
                 // 車体中心から足先までの実際の幾何学的アーム長 (全幅約1.18m, 前後約0.75m)
                 double rollOffsetY = (type.isLeftSide() ? -1.0 : 1.0) * Math.sin(this.bodyRoll * Mth.DEG_TO_RAD) * 1.15;
                 double pitchOffsetY = (type.getPosition() == LegType.LegPosition.FRONT ? 1.0 : (type.getPosition() == LegType.LegPosition.REAR ? -1.0 : 0.0))
                         * Math.sin(this.bodyPitch * Mth.DEG_TO_RAD) * 0.75;
-                double expectedLocalGroundY = nominalGroundY + rollOffsetY + pitchOffsetY;
+                // 車体自体の沈み込み(bodyYOffset)を考慮: ボディが下がった分、地面はボディに対して相対的に高くなる
+                double expectedLocalGroundY = nominalGroundY + rollOffsetY + pitchOffsetY - this.bodyYOffset;
                 double residualY = groundLocalY - expectedLocalGroundY;
 
-                // 残差屈伸: 1ブロック(1m)の段差でも地面に届くようストローク角を最大45度まで拡大
-                float pitchAdjust = (float) (residualY * 30.0);
-                pitchAdjust = Mth.clamp(pitchAdjust, -45.0f, 45.0f);
+                // 残差屈伸: 1ブロック(1m)の段差でも地面に届くようストローク角を最大50度まで拡大
+                float pitchAdjust = (float) (residualY * 32.0);
+                pitchAdjust = Mth.clamp(pitchAdjust, -50.0f, 50.0f);
 
                 if (isBracing) {
                     if (isDownhillLeg) {
@@ -928,7 +951,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                         pitchAdjust -= 15.0f;
                     } else {
                         // 山側: 膝を深く曲げて重心を下げる
-                        pitchAdjust += 12.0f;
+                        pitchAdjust += 15.0f;
                     }
                 }
 
@@ -944,7 +967,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 } else {
                     // 地面が高い側 (山側・木材ブロック上):
                     // Upperが持ち上がり、Lowerが膝を曲げて高さを吸収
-                    leg.targetLowerPitch = -pitchAdjust * 0.7f;
+                    leg.targetLowerPitch = -pitchAdjust * 0.75f;
                 }
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)

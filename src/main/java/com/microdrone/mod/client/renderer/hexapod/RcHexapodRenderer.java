@@ -27,6 +27,10 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
         float yaw = Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
 
+        // 適応型車高サスペンション沈み込み: 段差乗り上げ時、ヒットボックスの跳ね上がりを吸収し足を完全接地
+        float bodyY = entity.getBodyYOffset(partialTick);
+        poseStack.translate(0, bodyY, 0);
+
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
         // 視覚的デバッグ描画 (モデルと同一の補間・回転マトリクス内で描画し、旋回・移動に100%追従)

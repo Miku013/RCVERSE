@@ -94,6 +94,18 @@ public class AdaptiveBodyStabilizer {
             double dyRoll = avgRight - avgLeft; // 右が高いと正
             roll = (float) Math.toDegrees(Math.atan2(dyRoll, VEHICLE_WIDTH));
             roll = Mth.clamp(roll, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
+        } else if (leftCount >= 1 && rightCount == 0) {
+            // 右側が浮いている (左側だけブロックに乗っている) 場合のフェイルセーフ傾斜推定
+            double avgLeft = leftGroundSum / leftCount;
+            double dyRoll = (bodyPos.y - 0.5) - avgLeft; // 左が高いので負
+            roll = (float) Math.toDegrees(Math.atan2(dyRoll, VEHICLE_WIDTH));
+            roll = Mth.clamp(roll, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
+        } else if (rightCount >= 1 && leftCount == 0) {
+            // 左側が浮いている (右側だけブロックに乗っている) 場合のフェイルセーフ傾斜推定
+            double avgRight = rightGroundSum / rightCount;
+            double dyRoll = avgRight - (bodyPos.y - 0.5); // 右が高いので正
+            roll = (float) Math.toDegrees(Math.atan2(dyRoll, VEHICLE_WIDTH));
+            roll = Mth.clamp(roll, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
         }
 
         // 2. ピッチ補正角 (前後の高低差)
@@ -102,6 +114,16 @@ public class AdaptiveBodyStabilizer {
             double avgFront = frontGroundSum / frontCount;
             double avgRear = rearGroundSum / rearCount;
             double dyPitch = avgFront - avgRear; // 前が高いと正
+            pitch = (float) Math.toDegrees(Math.atan2(dyPitch, VEHICLE_LENGTH));
+            pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
+        } else if (frontCount >= 1 && rearCount == 0) {
+            double avgFront = frontGroundSum / frontCount;
+            double dyPitch = avgFront - (bodyPos.y - 0.5);
+            pitch = (float) Math.toDegrees(Math.atan2(dyPitch, VEHICLE_LENGTH));
+            pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
+        } else if (rearCount >= 1 && frontCount == 0) {
+            double avgRear = rearGroundSum / rearCount;
+            double dyPitch = (bodyPos.y - 0.5) - avgRear;
             pitch = (float) Math.toDegrees(Math.atan2(dyPitch, VEHICLE_LENGTH));
             pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
         }
