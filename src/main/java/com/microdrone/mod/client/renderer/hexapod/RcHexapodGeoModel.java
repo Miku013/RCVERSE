@@ -49,11 +49,11 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             HexapodLeg leg = animatable.getLeg(type);
             if (leg == null) continue;
 
-            // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + スイング差分)
+            // 1. Hipボーン (Y軸回転: 水平ヨー軸ハの字展開 + 前方スイング差分)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
-                // モデルのHipボーン回転 (ハの字初期角 + 合致したスイング差分を完全合成)
-                float yaw = -(type.getBaseSpreadAngle() + leg.modelHipYaw);
+                // モデルのHipボーン回転 (ハの字初期角 + 前方スイング差分を完全合成)
+                float yaw = type.getBaseSpreadAngle() + leg.modelHipYaw;
                 hipBone.setRotY(yaw * Mth.DEG_TO_RAD);
             }
 
