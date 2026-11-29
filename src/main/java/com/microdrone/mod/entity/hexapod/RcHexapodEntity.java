@@ -599,7 +599,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.isReachable = true;
 
             // 足先マスター目標ローカル座標 (Blockbench公称レスト位置 + 歩行オフセット)
-            Vec3 targetTipLocal = restTipLocal.add(step.localOffset());
+            // 進行方向マトリクス(180度正面合わせ)と連動し、前進時に足先が前方に正しくスイングするよう符号を整合
+            Vec3 stepOffset = new Vec3(step.localOffset().x, step.localOffset().y, -step.localOffset().z);
+            Vec3 targetTipLocal = restTipLocal.add(stepOffset);
 
             // =========================================================================
             // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (足先マスターから直接照射)
@@ -640,7 +642,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // =========================================================================
             // 【単一パイプライン STEP 4】IK (逆運動学) & 関節目標角度の算出
             // =========================================================================
-            double zStroke = step.localOffset().z;
+            double zStroke = stepOffset.z; // 前進時に正しく前方へスイング
             float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
             leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
 
