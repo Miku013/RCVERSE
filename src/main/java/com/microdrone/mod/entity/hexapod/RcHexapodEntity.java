@@ -806,13 +806,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // =========================================================================
-            // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (足先マスターから直接照射)
+            // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (Hipから足先への3D走査 & 下方向走査)
             // =========================================================================
+            Vec3 hipWorldPos = transformLocalToWorld(bodyPos, hipLocal.x, hipLocal.y, hipLocal.z, rotMat);
             Vec3 targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
             Vec3 moveDir = this.getDeltaMovement();
 
-            // 地形認識 (TerrainAnalyzer)
-            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, targetTipWorld, moveDir);
+            // 地形認識 (TerrainAnalyzer: 空間3Dレイキャストによる壁面突っ張り検知 & 足先仮想球体めり込み防止)
+            TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, hipWorldPos, targetTipWorld, moveDir);
             leg.terrainInfo = terrain;
 
             // 足場候補探索 (FootPlacementPlanner)
@@ -820,7 +821,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.plannedFootPos = plan.chosenFootPos();
             leg.candidates = plan.candidates();
 
-            if (terrain.isWalkable()) {
+            if (terrain.isWallContact()) {
+                // 壁面突っ張り接地 (ブロック垂直側面への衝突・めり込み防止スナップ)
+                leg.groundHitPos = terrain.hitPos();
+                leg.isGrounded = true;
+                // 足先ローカル目標を壁面表面位置へ補正
+                targetTipLocal = transformWorldToLocal(bodyPos, terrain.hitPos(), rotMat);
+            } else if (terrain.isWalkable()) {
                 leg.groundHitPos = terrain.hitPos();
                 leg.isGrounded = true;
             } else if (terrain.hitPos() != null && terrain.hitPos() != Vec3.ZERO) {
@@ -922,7 +929,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 }
 
                 leg.targetUpperPitch = pitchAdjust;
-                if (pitchAdjust < 0) {
+                if (terrain.isWallContact()) {
+                    // 壁面突っ張り接地 (Climbing Bracing: ブロック垂直壁面を押し出して車体を支える)
+                    leg.targetUpperPitch = Math.max(pitchAdjust, 8.0f);
+                    leg.targetLowerPitch = -15.0f;
+                } else if (pitchAdjust < 0) {
                     // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
                     // Upperが下へ向くのと連動し、Lowerも膝を伸ばして足先をしっかりと地面へ突き出す (縮こまり防止)
                     leg.targetLowerPitch = pitchAdjust * 0.6f;

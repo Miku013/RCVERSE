@@ -71,7 +71,14 @@ public class HexapodDebugRenderer {
             renderBox(pose, consumer, rHip, 0.04f, 1.0f, 1.0f, 1.0f, 0.9f);       // Hip: 白
             renderBox(pose, consumer, rUpper, 0.035f, 1.0f, 0.8f, 0.2f, 0.9f);    // Upper: 黄色
             renderBox(pose, consumer, rLower, 0.035f, 0.2f, 0.8f, 1.0f, 0.9f);    // Lower (膝): 水色
-            renderBox(pose, consumer, rTip, 0.05f, r, g, b, 1.0f);                 // Tip (足先): 状態色
+
+            boolean isWall = leg.terrainInfo != null && leg.terrainInfo.isWallContact();
+            if (isWall) {
+                // 壁面突っ張り接触: 足先仮想球体を金色・黄色で強調表示
+                renderBox(pose, consumer, rTip, 0.065f, 1.0f, 0.85f, 0.1f, 1.0f);
+            } else {
+                renderBox(pose, consumer, rTip, 0.05f, r, g, b, 1.0f);                 // Tip (足先): 状態色
+            }
 
             // 3. レイキャスト探索線 (足先の上方 +0.5m ➜ 実際の接地面)
             double localHitY = leg.isGrounded ? (leg.groundHitPos.y - hexapod.getY()) : (rTip.y - 0.5);
@@ -79,13 +86,16 @@ public class HexapodDebugRenderer {
             Vec3 rHit = new Vec3(rTip.x, localHitY, rTip.z);
             line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.5f);
             // 接地点マーカー (クロスヘア十字)
-            renderCrosshair(pose, consumer, rHit, 0.08f, r, g, b, 1.0f);
+            renderCrosshair(pose, consumer, rHit, 0.08f, isWall ? 1.0f : r, isWall ? 0.85f : g, isWall ? 0.1f : b, 1.0f);
 
             // 4. 地形法線・障害物可視化 (TerrainAnalyzer連携)
             if (leg.terrainInfo != null && leg.terrainInfo.isWalkable()) {
                 Vec3 norm = leg.terrainInfo.normal();
                 Vec3 rNormEnd = rHit.add(norm.x * 0.25, norm.y * 0.25, norm.z * 0.25);
-                line(pose, consumer, rHit, rNormEnd, 0.2f, 0.9f, 1.0f, 0.8f); // 法線: シアン
+                float nR = isWall ? 1.0f : 0.2f;
+                float nG = isWall ? 0.85f : 0.9f;
+                float nB = isWall ? 0.1f : 1.0f;
+                line(pose, consumer, rHit, rNormEnd, nR, nG, nB, 0.9f); // 法線: 壁面は黄色、地面はシアン
 
                 if (leg.terrainInfo.hasObstacleAhead()) {
                     // 障害物警告: 接地点から前方へ赤いライン
