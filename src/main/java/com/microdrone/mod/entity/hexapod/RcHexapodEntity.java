@@ -892,8 +892,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             if (isBracing && isDownhillLeg) {
-                // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張
-                leg.targetHipYaw += (type.isLeftSide() ? -12.0f : 12.0f);
+                // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張 (ワイドスタンス踏ん張り)
+                if (type.getPosition() == LegType.LegPosition.FRONT) {
+                    // 前脚: 外側前方へガバッと開く (左前=+18度, 右前=-18度)
+                    leg.targetHipYaw += (type.isLeftSide() ? 18.0f : -18.0f);
+                } else if (type.getPosition() == LegType.LegPosition.REAR) {
+                    // 後脚: 外側後方へガバッと開く (左後=-18度, 右後=+18度)
+                    leg.targetHipYaw += (type.isLeftSide() ? -18.0f : 18.0f);
+                }
             }
 
             // 安全リミッター: HipYawが最大±35度を超えてボーンが裏返るのを機械的に完全防止
@@ -933,8 +939,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -15.0f;
                 } else if (pitchAdjust < 0) {
                     // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
-                    // Upperが下へ向くのと連動し、Lowerも膝を伸ばして足先をしっかりと地面へ突き出す (縮こまり防止)
-                    leg.targetLowerPitch = pitchAdjust * 0.6f;
+                    // Upperが下へ向くのと連動し、Lowerは適度に膝のハの字を残して斜め外側へピーンと突っ張る (真下棒立ち防止)
+                    leg.targetLowerPitch = pitchAdjust * 0.40f;
                 } else {
                     // 地面が高い側 (山側・木材ブロック上):
                     // Upperが持ち上がり、Lowerが膝を曲げて高さを吸収
