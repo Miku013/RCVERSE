@@ -40,16 +40,30 @@ public class HexapodGait {
      * 指定された歩行モード (TRIPOD / WAVE / ADAPTIVE) に応じて脚の目標オフセットを計算
      */
     public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode) {
+        return calculateFootStep(type, globalPhase, throttle, steering, mode, 0.0);
+    }
+
+    /**
+     * 段差・障害物高さを考慮した足先目標オフセットを計算 (FootTrajectory連携)
+     */
+    public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode, double obstacleHeight) {
         if (mode == GaitMode.WAVE) {
-            return calculateWaveStep(type, globalPhase, throttle, steering);
+            return calculateWaveStep(type, globalPhase, throttle, steering, obstacleHeight);
         }
-        return calculateTripodStep(type, globalPhase, throttle, steering);
+        return calculateTripodStep(type, globalPhase, throttle, steering, obstacleHeight);
     }
 
     /**
      * トライポッド歩行 (3脚ずつ高速移動)
      */
     public static StepResult calculateTripodStep(LegType type, float globalPhase, float throttle, float steering) {
+        return calculateTripodStep(type, globalPhase, throttle, steering, 0.0);
+    }
+
+    /**
+     * トライポッド歩行 (段差適応足上げ対応)
+     */
+    public static StepResult calculateTripodStep(LegType type, float globalPhase, float throttle, float steering, double obstacleHeight) {
         // 静止時（入力なし）はオフセットゼロで全脚STANCE
         if (Math.abs(throttle) < 0.05f && Math.abs(steering) < 0.05f) {
             return new StepResult(Vec3.ZERO, LegState.STANCE);
@@ -66,16 +80,11 @@ public class HexapodGait {
         double halfStroke = (DEFAULT_STEP_LENGTH * 0.5) * driveDir;
 
         if (legPhase < 0.5f) {
-            // 1. スイング相 (SWING)
+            // 1. スイング相 (SWING): FootTrajectoryにより段差に応じた弧状軌道を生成
             float swingProgress = legPhase / 0.5f;
-            double zOffset = -halfStroke * Math.cos(swingProgress * Math.PI);
-            double yOffset = Math.sin(swingProgress * Math.PI) * DEFAULT_STEP_HEIGHT;
-
-            double xOffset = 0.0;
-            if (Math.abs(steering) > 0.05f) {
-                xOffset = (type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering) * Math.sin(swingProgress * Math.PI);
-            }
-            return new StepResult(new Vec3(xOffset, yOffset, zOffset), LegState.SWING);
+            double lateral = Math.abs(steering) > 0.05f ? ((type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering)) : 0.0;
+            Vec3 offset = FootTrajectory.calculateSwingTrajectory(swingProgress, halfStroke, DEFAULT_STEP_HEIGHT, obstacleHeight, lateral);
+            return new StepResult(offset, LegState.SWING);
         } else {
             // 2. スタンス相 (STANCE)
             float stanceProgress = (legPhase - 0.5f) / 0.5f;
@@ -130,6 +139,13 @@ public class HexapodGait {
      * 1脚のみがスイングし、残る5脚で車体を100%支持する低速・超安定歩行
      */
     public static StepResult calculateWaveStep(LegType type, float globalPhase, float throttle, float steering) {
+        return calculateWaveStep(type, globalPhase, throttle, steering, 0.0);
+    }
+
+    /**
+     * WAVE MODE (段差適応足上げ対応)
+     */
+    public static StepResult calculateWaveStep(LegType type, float globalPhase, float throttle, float steering, double obstacleHeight) {
         if (Math.abs(throttle) < 0.05f && Math.abs(steering) < 0.05f) {
             return new StepResult(Vec3.ZERO, LegState.STANCE);
         }
@@ -149,21 +165,13 @@ public class HexapodGait {
 
         if (phase >= slotStart && phase < slotEnd) {
             // =========================================================================
-            // 1. スイング相 (SWING): この脚だけが足を上げて目標地点へ振り出す
+            // 1. スイング相 (SWING): FootTrajectoryにより段差に応じた弧状軌道を生成
             // =========================================================================
             float swingProgress = (phase - slotStart) / slotDuration; // 0.0f ➜ 1.0f
+            double lateral = Math.abs(steering) > 0.05f ? ((type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering)) : 0.0;
+            Vec3 offset = FootTrajectory.calculateSwingTrajectory(swingProgress, halfStroke, DEFAULT_STEP_HEIGHT, obstacleHeight, lateral);
 
-            // 後方 (-halfStroke) から 前方 (+halfStroke) へスムーズに移動
-            double zOffset = -halfStroke * Math.cos(swingProgress * Math.PI);
-            // 上下弧状リフトアップ
-            double yOffset = Math.sin(swingProgress * Math.PI) * DEFAULT_STEP_HEIGHT;
-
-            double xOffset = 0.0;
-            if (Math.abs(steering) > 0.05f) {
-                xOffset = (type.isLeftSide() ? -0.05 : 0.05) * Math.abs(steering) * Math.sin(swingProgress * Math.PI);
-            }
-
-            return new StepResult(new Vec3(xOffset, yOffset, zOffset), LegState.SWING);
+            return new StepResult(offset, LegState.SWING);
         } else {
             // =========================================================================
             // 2. スタンス相 (STANCE): 他の5脚とともに接地し、車体を推進

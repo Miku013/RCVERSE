@@ -746,7 +746,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     }
                     mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
                 }
-                step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode);
+                // 第5段階: 障害物・段差の検知高さをFootTrajectoryへ連携して足先リフト量を自動調整
+                double obsHeight = (leg.terrainInfo != null && leg.terrainInfo.hasObstacleAhead()) ? leg.terrainInfo.stepHeight() : 0.0;
+                step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode, obsHeight);
             } else {
                 step = new HexapodGait.StepResult(Vec3.ZERO, LegState.STANCE);
             }
@@ -810,9 +812,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 leg.targetUpperPitch = Mth.clamp(pitchAdjust, -30.0f, 30.0f);
                 leg.targetLowerPitch = Mth.clamp(-pitchAdjust * 0.8f, -30.0f, 30.0f);
             } else {
-                // 遊脚スイング時の足上げピッチ
-                leg.targetUpperPitch = liftPitch;
-                leg.targetLowerPitch = -liftPitch * 0.8f;
+                // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
+                float clampedPitch = Mth.clamp(liftPitch, -55.0f, 55.0f);
+                leg.targetUpperPitch = clampedPitch;
+                leg.targetLowerPitch = -clampedPitch * 0.8f;
             }
 
             // モデル描画側へ100%同一の関節目標角度を完全同期
