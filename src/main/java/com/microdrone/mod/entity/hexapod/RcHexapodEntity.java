@@ -660,8 +660,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
      * 各脚のモデルオフセットに基づきワールド座標を計算し、地面レイキャストを実行
      */
     private void updateLegPhysicsAndRaycasts() {
-        // モデルの描画回転行列 (Axis.YP.rotationDegrees(-getYRot())) と100%同一の0度基準を使用
-        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(-this.getYRot()));
+        // モデルの描画回転行列 (Axis.YP.rotationDegrees(180.0F - yRot)) と100%同一の正面合わせ基準を使用
+        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(180.0F - this.getYRot()));
 
         Vec3 bodyPos = this.position();
 
@@ -714,8 +714,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.isReachable = true;
 
             // 足先マスター目標ローカル座標 (Blockbench公称レスト位置 + 歩行オフセット)
-            // 0度基準化により反転小細工は撤廃し、自然なローカルオフセットそのまま直結
-            Vec3 targetTipLocal = restTipLocal.add(step.localOffset());
+            // 進行方向マトリクス(180度正面合わせ)と連動し、前進時に足先が前方に正しくスイングするよう符号を整合
+            Vec3 stepOffset = new Vec3(step.localOffset().x, step.localOffset().y, -step.localOffset().z);
+            Vec3 targetTipLocal = restTipLocal.add(stepOffset);
 
             // =========================================================================
             // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (足先マスターから直接照射)

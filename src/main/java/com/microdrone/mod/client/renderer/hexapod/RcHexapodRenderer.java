@@ -23,9 +23,9 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
     public void render(RcHexapodEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
 
-        // 車体の進行方向の回転 (0度基準: Blockbenchモデル本来の向き +Z前進と1:1完全一致)
+        // 車体の進行方向の回転 (180度正面合わせ: Minecraft標準描画空間と整合)
         float yaw = Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
-        poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
 
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
