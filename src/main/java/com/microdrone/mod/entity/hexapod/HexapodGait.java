@@ -40,17 +40,47 @@ public class HexapodGait {
      * 指定された歩行モード (TRIPOD / WAVE / ADAPTIVE) に応じて脚の目標オフセットを計算
      */
     public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode) {
-        return calculateFootStep(type, globalPhase, throttle, steering, mode, 0.0);
+        return calculateFootStep(type, globalPhase, throttle, steering, mode, 0.0, 0.0f);
     }
 
     /**
      * 段差・障害物高さを考慮した足先目標オフセットを計算 (FootTrajectory連携)
      */
     public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode, double obstacleHeight) {
+        return calculateFootStep(type, globalPhase, throttle, steering, mode, obstacleHeight, 0.0f);
+    }
+
+    /**
+     * ADAPTIVE歩行ブレンドを含む足先目標オフセットを計算 (第7段階: Gait Blending)
+     */
+    public static StepResult calculateFootStep(LegType type, float globalPhase, float throttle, float steering, GaitMode mode, double obstacleHeight, float adaptiveBlend) {
         if (mode == GaitMode.WAVE) {
             return calculateWaveStep(type, globalPhase, throttle, steering, obstacleHeight);
+        } else if (mode == GaitMode.ADAPTIVE) {
+            return calculateAdaptiveStep(type, globalPhase, throttle, steering, obstacleHeight, adaptiveBlend);
         }
         return calculateTripodStep(type, globalPhase, throttle, steering, obstacleHeight);
+    }
+
+    /**
+     * ADAPTIVE MODE (自律適応歩行): TRIPODとWAVEを滑らかにブレンド補間
+     * モード切り替え時の急激な脚のテレポート・ガタつきを完全排除
+     */
+    public static StepResult calculateAdaptiveStep(LegType type, float globalPhase, float throttle, float steering, double obstacleHeight, float blend) {
+        float b = Mth.clamp(blend, 0.0f, 1.0f);
+        if (b <= 0.01f) {
+            return calculateTripodStep(type, globalPhase, throttle, steering, obstacleHeight);
+        } else if (b >= 0.99f) {
+            return calculateWaveStep(type, globalPhase, throttle, steering, obstacleHeight);
+        }
+
+        StepResult tripod = calculateTripodStep(type, globalPhase, throttle, steering, obstacleHeight);
+        StepResult wave = calculateWaveStep(type, globalPhase, throttle, steering, obstacleHeight);
+
+        Vec3 blendedOffset = tripod.localOffset().lerp(wave.localOffset(), b);
+        LegState state = (b > 0.5f) ? wave.state() : tripod.state();
+
+        return new StepResult(blendedOffset, state);
     }
 
     /**

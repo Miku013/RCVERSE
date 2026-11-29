@@ -115,6 +115,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float targetBodyRoll = 0.0f;
     public float targetBodyPitch = 0.0f;
 
+    // ADAPTIVE自律適応歩行 (第7段階: Gait Blending)
+    public float adaptiveBlend = 0.0f; // 0.0f=TRIPOD, 1.0f=WAVE
+    public float targetAdaptiveBlend = 0.0f;
+
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
 
@@ -564,8 +568,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         GaitMode mode = getGaitMode();
-        // ADAPTIVEモード時: 障害物や段差があればWAVE、平坦地ならTRIPODを自動選択
-        GaitMode effectiveMode = mode;
+        // ADAPTIVEモード時: 障害物や段差、支持安定性から自律的にWAVE/TRIPODブレンド比率を決定 (第7段階)
         if (mode == GaitMode.ADAPTIVE) {
             boolean obstacleNearby = false;
             for (HexapodLeg l : legs) {
@@ -574,13 +577,34 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     break;
                 }
             }
-            effectiveMode = obstacleNearby ? GaitMode.WAVE : GaitMode.TRIPOD;
+            SupportAnalyzer.StabilityResult stability = SupportAnalyzer.analyzeSupport(legs);
+            // 障害物がある、または支持が不安定な場合はWAVE(1.0f)へ自律遷移、平坦安定時はTRIPOD(0.0f)
+            this.targetAdaptiveBlend = (obstacleNearby || !stability.isStable()) ? 1.0f : 0.0f;
+        } else {
+            this.targetAdaptiveBlend = (mode == GaitMode.WAVE) ? 1.0f : 0.0f;
         }
 
-        if (moveMagnitude > 0.05f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
+        // 滑らかなモード遷移補間 (Gait Blending)
+        this.adaptiveBlend += (this.targetAdaptiveBlend - this.adaptiveBlend) * 0.12f;
+
+        // 仕様書 2-3 要件:「安全な支持状態を確保できない場合は停止」「一部の脚が不安定な場合は歩行速度を低下」
+        SupportAnalyzer.StabilityResult curStability = SupportAnalyzer.analyzeSupport(legs);
+        float safetySpeedMultiplier = 1.0f;
+        if (!curStability.isStable()) {
+            if (curStability.groundedCount() < 3) {
+                // 接地3脚未満の危険状態: 転倒防止のため安全完全停止
+                safetySpeedMultiplier = 0.0f;
+            } else {
+                // 不安定だが3脚以上接地: 速度を半減させて慎重に歩行
+                safetySpeedMultiplier = 0.5f;
+            }
+        }
+
+        if (moveMagnitude > 0.05f && safetySpeedMultiplier > 0.0f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
             // 歩行位相の進行制御
             boolean canAdvance = true;
-            if (effectiveMode == GaitMode.WAVE) {
+            // WAVE比率が高い場合 (blend > 0.5f) はWAVEの支持・着地インターロックを適用
+            if (this.adaptiveBlend > 0.5f) {
                 LegType swingingLeg = HexapodGait.getWaveSwingingLeg(this.walkPhase);
                 // 1. 仕様書要件: 脚を動かす前に、残りの脚による支持が十分であることを確認する
                 if (!isWaveSupportSufficient(swingingLeg)) {
@@ -596,24 +620,25 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             if (canAdvance) {
-                // WAVEモードは6脚逐次制御のため、着実なテンポに調整
-                float phaseStep = (effectiveMode == GaitMode.WAVE) ? (moveMagnitude * 0.050f) : (moveMagnitude * 0.075f);
-                this.walkPhase += phaseStep;
+                // ブレンド比率に応じてTRIPOD(高速)とWAVE(低速)のテンポを線形補間
+                float basePhaseStep = Mth.lerp(this.adaptiveBlend, moveMagnitude * 0.075f, moveMagnitude * 0.050f);
+                this.walkPhase += basePhaseStep * safetySpeedMultiplier;
                 if (this.walkPhase >= 1.0f) {
                     this.walkPhase -= 1.0f;
                 }
             }
 
             // 車体旋回
-            float turnSpeed = (effectiveMode == GaitMode.WAVE) ? 1.8f : 2.5f;
-            float newYaw = this.getYRot() - str * turnSpeed;
+            float turnSpeed = Mth.lerp(this.adaptiveBlend, 2.5f, 1.8f);
+            float newYaw = this.getYRot() - str * turnSpeed * safetySpeedMultiplier;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
 
-            // 前進・後退の物理推進力: WAVEモードは低速・高トルクな踏破推進
+            // 前進・後退の物理推進力: ブレンド比率に応じて推進速度を補間
             if (Math.abs(fwd) > 0.05f) {
                 float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
-                double speed = fwd * (effectiveMode == GaitMode.WAVE ? 0.045 : 0.085);
+                double baseSpeed = Mth.lerp(this.adaptiveBlend, 0.085, 0.045) * safetySpeedMultiplier;
+                double speed = fwd * baseSpeed;
                 double mx = -Math.sin(yawRad) * speed;
                 double mz = Math.cos(yawRad) * speed;
                 this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
@@ -741,16 +766,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 step = new HexapodGait.StepResult(new Vec3(0, yOff, zOff), LegState.SWING);
             } else if (isMoving) {
                 GaitMode mode = getGaitMode();
-                if (mode == GaitMode.ADAPTIVE) {
-                    boolean obs = false;
-                    for (HexapodLeg l : legs) {
-                        if (l.terrainInfo != null && l.terrainInfo.hasObstacleAhead()) { obs = true; break; }
-                    }
-                    mode = obs ? GaitMode.WAVE : GaitMode.TRIPOD;
-                }
-                // 第5段階: 障害物・段差の検知高さをFootTrajectoryへ連携して足先リフト量を自動調整
+                // 第5段階 & 第7段階: 障害物・段差高さとADAPTIVEブレンド比率を渡し、滑らかな自律適応歩行を実行
                 double obsHeight = (leg.terrainInfo != null && leg.terrainInfo.hasObstacleAhead()) ? leg.terrainInfo.stepHeight() : 0.0;
-                step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode, obsHeight);
+                step = HexapodGait.calculateFootStep(type, this.walkPhase, fwd, str, mode, obsHeight, this.adaptiveBlend);
             } else {
                 step = new HexapodGait.StepResult(Vec3.ZERO, LegState.STANCE);
             }
