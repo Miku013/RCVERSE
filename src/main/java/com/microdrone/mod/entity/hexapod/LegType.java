@@ -5,12 +5,12 @@ package com.microdrone.mod.entity.hexapod;
  * レイキャストID、脚識別ID、左右、前後、モデルボーン名、初期ハの字角度、歩行グループを定義
  */
 public enum LegType {
-    LF("RAY_FL", "FRONT_LEFT", "leg_lr", "左前脚", 30.0f, LegSide.LEFT, LegPosition.FRONT, true),
+    LF("RAY_FL", "FRONT_LEFT", "leg_lf", "左前脚", 30.0f, LegSide.LEFT, LegPosition.FRONT, true),
     LM("RAY_ML", "MIDDLE_LEFT", "leg_lm", "左中脚", 0.0f, LegSide.LEFT, LegPosition.MIDDLE, false),
-    LR("RAY_RL", "REAR_LEFT", "leg_lf", "左後脚", -30.0f, LegSide.LEFT, LegPosition.REAR, true),
-    RF("RAY_FR", "FRONT_RIGHT", "leg_rr", "右前脚", -30.0f, LegSide.RIGHT, LegPosition.FRONT, false),
+    LR("RAY_RL", "REAR_LEFT", "leg_lr", "左後脚", -30.0f, LegSide.LEFT, LegPosition.REAR, true),
+    RF("RAY_FR", "FRONT_RIGHT", "leg_rf", "右前脚", -30.0f, LegSide.RIGHT, LegPosition.FRONT, false),
     RM("RAY_MR", "MIDDLE_RIGHT", "leg_rm", "右中脚", 0.0f, LegSide.RIGHT, LegPosition.MIDDLE, true),
-    RR("RAY_RR", "REAR_RIGHT", "leg_rf", "右後脚", 30.0f, LegSide.RIGHT, LegPosition.REAR, false);
+    RR("RAY_RR", "REAR_RIGHT", "leg_rr", "右後脚", 30.0f, LegSide.RIGHT, LegPosition.REAR, false);
 
     // テキスト要件エイリアス
     public static final LegType FRONT_LEFT = LF;
@@ -107,9 +107,9 @@ public enum LegType {
         double x = (isLeftSide() ? -8.0 : 8.0) / 16.0;
         double y = 10.0 / 16.0;
         double z = switch (this) {
-            case LF, RF -> -7.0 / 16.0;
-            case LM, RM -> -1.0 / 16.0;
-            case LR, RR -> 5.0 / 16.0;
+            case LF, RF -> 5.0 / 16.0;   // 前脚ピボット (Z=5)
+            case LM, RM -> -1.0 / 16.0;  // 中脚ピボット (Z=-1)
+            case LR, RR -> -7.0 / 16.0;  // 後脚ピボット (Z=-7)
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
@@ -121,9 +121,9 @@ public enum LegType {
         double x = (isLeftSide() ? -18.97062 : 18.97062) / 16.0;
         double y = 0.0;
         double z = switch (this) {
-            case LF, RF -> -12.48531 / 16.0;
-            case LM, RM -> -1.0 / 16.0;
-            case LR, RR -> 10.48531 / 16.0;
+            case LF, RF -> 10.48531 / 16.0;  // 前方ハの字展開
+            case LM, RM -> -1.0 / 16.0;      // 真横展開
+            case LR, RR -> -12.48531 / 16.0; // 後方ハの字展開
         };
         return new net.minecraft.world.phys.Vec3(x, y, z);
     }
