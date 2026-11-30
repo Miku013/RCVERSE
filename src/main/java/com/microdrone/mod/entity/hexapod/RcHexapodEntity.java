@@ -818,13 +818,15 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
             Vec3 targetTipLocal = restTipLocal.add(stepOffset).add(autoSpreadX, 0, 0);
 
-            // ワールド足場ロック機構 (Stance Foot Locking: 停止時も外開きスタンスをホールド)
+            // ワールド足場ロック機構 (Stance Foot Locking: 停止時も外開きスタンスを完全保証)
             if (!isMoving && getTestStep() == 0 && !isIkTestMode() && leg.lockedStanceWorldPos != null) {
                 Vec3 lockedLocal = transformWorldToLocal(bodyPos, leg.lockedStanceWorldPos, rotMat);
                 double distSq = Math.pow(lockedLocal.x - hipLocal.x, 2) + Math.pow(lockedLocal.z - hipLocal.z, 2);
-                if (distSq <= 1.45 * 1.45 && Math.abs(lockedLocal.z - restTipLocal.z) <= 0.45) {
-                    targetTipLocal = lockedLocal;
-                    stepOffset = new Vec3(targetTipLocal.x - restTipLocal.x, 0, -(targetTipLocal.z - restTipLocal.z));
+                if (distSq <= 1.55 * 1.55 && Math.abs(lockedLocal.z - restTipLocal.z) <= 0.45) {
+                    // Xは外開きワイドスタンス位置を維持し、Zはロックされた前後位置、Yは接地高さを採用
+                    double targetX = restTipLocal.x + autoSpreadX;
+                    targetTipLocal = new Vec3(targetX, lockedLocal.y, lockedLocal.z);
+                    stepOffset = new Vec3(autoSpreadX, 0, -(targetTipLocal.z - restTipLocal.z));
                     leg.isStanceLocked = true;
                 } else {
                     leg.isStanceLocked = false;
@@ -836,8 +838,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 【単一パイプライン STEP 2】レイキャストによる地形情報取得 (Hipから足先への3D走査 & 下方向走査)
             // =========================================================================
             Vec3 hipWorldPos = transformLocalToWorld(bodyPos, hipLocal.x, hipLocal.y, hipLocal.z, rotMat);
-            // チャタリング防止: 補正手前の理想足先位置に向かってレイキャストを照射することで、安定した壁面接触を維持
-            Vec3 idealTipLocal = restTipLocal.add(stepOffset);
+            // チャタリング防止: 外開きワイドスタンスが反映された理想足先位置に向かってレイキャストを照射
+            // (これにより、ブロック側面をスルーして遠くの草ブロックに直接照射される！)
+            Vec3 idealTipLocal = restTipLocal.add(stepOffset).add(autoSpreadX, 0, 0);
             Vec3 idealTipWorld = transformLocalToWorld(bodyPos, idealTipLocal.x, idealTipLocal.y, idealTipLocal.z, rotMat);
             Vec3 targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
             Vec3 moveDir = this.getDeltaMovement();
