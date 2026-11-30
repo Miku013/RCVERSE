@@ -128,8 +128,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float adaptiveBlend = 0.0f; // 0.0f=TRIPOD, 1.0f=WAVE
     public float targetAdaptiveBlend = 0.0f;
 
-    // 脚主導移動 (Foot-driven locomotion) シャドウ推進力計算用 (Step 1 検証用)
-    public Vec3 shadowFootPropulsion = Vec3.ZERO;
+    // 脚主導移動 (Foot-driven locomotion) 接地脚推進力ベクトル
+    public Vec3 footPropulsion = Vec3.ZERO;
+    public int groundedStanceLegCount = 0;
+    public Vec3 shadowFootPropulsion = Vec3.ZERO; // 後方互換・診断用
     public int shadowGroundedCount = 0;
     private Matrix4f prevRotMat = null;
 
@@ -648,27 +650,28 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             float newYaw = this.getYRot() - str * turnSpeed * safetySpeedMultiplier;
             this.setYRot(newYaw);
             this.yRotO = newYaw;
-
-            // 前進・後退の物理推進力: ブレンド比率に応じて推進速度を補間
-            if (Math.abs(fwd) > 0.05f) {
-                float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
-                double baseSpeed = Mth.lerp(this.adaptiveBlend, 0.085, 0.045) * safetySpeedMultiplier;
-                double speed = fwd * baseSpeed;
-                double mx = -Math.sin(yawRad) * speed;
-                double mz = Math.cos(yawRad) * speed;
-                this.setDeltaMovement(this.getDeltaMovement().add(mx, 0, mz));
-            }
         }
 
         // 入力の自然減衰
         this.inputForward *= 0.80f;
         this.inputSteer *= 0.80f;
 
-        // 6脚の各関節位置計算とレイキャスト（常時更新）
+        // 6脚の各関節位置計算とレイキャスト（常時更新・脚主導推進ベクトル算出）
         updateLegPhysicsAndRaycasts();
 
         // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
         applyBodyHeightSuspension();
+
+        // 【脚主導型歩行 (Foot-Driven Locomotion)】
+        // 従来の機体先導方式(fwd * baseSpeed加算)を完全撤廃し、接地脚の蹴り出し反力ベクトルを車速に直結！
+        if (moveMagnitude > 0.05f && this.footPropulsion != Vec3.ZERO && this.groundedStanceLegCount > 0) {
+            Vec3 curMove = this.getDeltaMovement();
+            this.setDeltaMovement(this.footPropulsion.x, curMove.y, this.footPropulsion.z);
+        } else if (moveMagnitude <= 0.05f) {
+            // 停止時: 水平慣性移動を直ちにゼロにしてフットスライドを完全に停止
+            Vec3 curMove = this.getDeltaMovement();
+            this.setDeltaMovement(0.0, curMove.y, 0.0);
+        }
 
         // 物理移動の実行 (サーバー側のみで実行し、クライアント側でのジッター・二重移動を完全排除)
         if (!this.level().isClientSide()) {
@@ -1068,9 +1071,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         if (validLegCount > 0) {
-            this.shadowFootPropulsion = totalPropulsion.scale(1.0 / validLegCount);
+            Vec3 avgPropulsion = totalPropulsion.scale(1.0 / validLegCount);
+            this.footPropulsion = avgPropulsion;
+            this.groundedStanceLegCount = validLegCount;
+            this.shadowFootPropulsion = avgPropulsion;
             this.shadowGroundedCount = validLegCount;
         } else {
+            this.footPropulsion = Vec3.ZERO;
+            this.groundedStanceLegCount = 0;
             this.shadowFootPropulsion = Vec3.ZERO;
             this.shadowGroundedCount = 0;
         }
