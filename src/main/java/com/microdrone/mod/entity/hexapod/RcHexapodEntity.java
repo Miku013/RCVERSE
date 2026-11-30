@@ -896,7 +896,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
                 if (isDownhillLeg) {
                     // 谷側の脚をブロック側面から離れた外側へ大きく押し出してワイドスタンス化 (壁面吸着防止・支持基底拡張)
-                    double pushOutX = type.isLeftSide() ? -0.42 : 0.42;
+                    double pushOutX = type.isLeftSide() ? -0.45 : 0.45;
+                    targetTipLocal = targetTipLocal.add(pushOutX, 0, 0);
+                } else {
+                    // 山側の脚も車体下に縮こまらず、外側を力強く踏みしめる
+                    double pushOutX = type.isLeftSide() ? -0.15 : 0.15;
                     targetTipLocal = targetTipLocal.add(pushOutX, 0, 0);
                 }
             }
@@ -924,19 +928,19 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             if (isBracing && isDownhillLeg) {
                 // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張 (ブロックから離れてワイドに踏ん張る)
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
-                    // 前脚: 外側前方へガバッと開く (左前=+25度, 右前=-25度)
-                    leg.targetHipYaw += (type.isLeftSide() ? 25.0f : -25.0f);
+                    // 前脚: 外側前方へガバッと開く (左前=+28度, 右前=-28度)
+                    leg.targetHipYaw += (type.isLeftSide() ? 28.0f : -28.0f);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
-                    // 後脚: 外側後方へガバッと開く (左後=-25度, 右後=+25度)
-                    leg.targetHipYaw += (type.isLeftSide() ? -25.0f : 25.0f);
+                    // 後脚: 外側後方へガバッと開く (左後=-28度, 右後=+28度)
+                    leg.targetHipYaw += (type.isLeftSide() ? -28.0f : 28.0f);
                 } else {
                     // 中脚: 外側真横へ大きく突っ張る
-                    leg.targetHipYaw += (type.isLeftSide() ? 15.0f : -15.0f);
+                    leg.targetHipYaw += (type.isLeftSide() ? 18.0f : -18.0f);
                 }
             }
 
-            // 安全リミッター: HipYawが最大±35度を超えてボーンが裏返るのを機械的に完全防止
-            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -35.0f, 35.0f);
+            // 安全リミッター: HipYawが最大±40度を超えてボーンが裏返るのを機械的に完全防止
+            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -40.0f, 40.0f);
 
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
@@ -973,12 +977,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -15.0f;
                 } else if (pitchAdjust < 0) {
                     // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
-                    // Upperが下へ向くのと連動し、Lowerは適度に膝のハの字を残して斜め外側へ力強く突っ張る (真下棒立ち防止)
-                    leg.targetLowerPitch = pitchAdjust * 0.35f;
+                    // Upperが下へ向いた分、Lowerは膝を外側へ力強く伸ばして押し広げる (膝を伸ばして突っ張るワイドスタンス！)
+                    // 以前の負値(内側に膝を巻き込む縮こまり)を解消し、正値で外側斜め下へピーンと展開
+                    leg.targetLowerPitch = -pitchAdjust * 0.70f;
                 } else {
                     // 地面が高い側 (山側・木材ブロック上):
-                    // Upperが持ち上がり、Lowerが膝を適度に曲げて高さを吸収
-                    leg.targetLowerPitch = -pitchAdjust * 0.65f;
+                    // Upperが持ち上がり、Lowerは膝を適度に曲げて高さを吸収 (縮こまりすぎ防止)
+                    leg.targetLowerPitch = -pitchAdjust * 0.30f;
                 }
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
