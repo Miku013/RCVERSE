@@ -638,8 +638,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             if (canAdvance) {
-                // ブレンド比率に応じてTRIPOD(高速)とWAVE(低速)のテンポを線形補間
-                float basePhaseStep = Mth.lerp(this.adaptiveBlend, moveMagnitude * 0.075f, moveMagnitude * 0.050f);
+                // ブレンド比率に応じてTRIPOD(快活・力強いテンポ)とWAVE(低速・高トルク)のテンポを線形補間
+                float basePhaseStep = Mth.lerp(this.adaptiveBlend, moveMagnitude * 0.115f, moveMagnitude * 0.075f);
                 this.walkPhase += basePhaseStep * safetySpeedMultiplier;
                 if (this.walkPhase >= 1.0f) {
                     this.walkPhase -= 1.0f;
@@ -656,10 +656,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         // 【脚主導型旋回 (Foot-Driven Yaw Rotation)】
         // 車体だけを直接回すのではなく、左右接地脚の踏み替えストローク差から機体を旋回
+        // (yRotOは上書きせず、Minecraft標準のフレーム間PartialTick補間を完全維持して滑らかに描画)
         if (moveMagnitude > 0.05f && Math.abs(this.footDrivenYawDelta) > 0.001f && this.groundedStanceLegCount > 0) {
             float newYaw = this.getYRot() - this.footDrivenYawDelta;
             this.setYRot(newYaw);
-            this.yRotO = newYaw;
         }
 
         // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
@@ -917,19 +917,48 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // =========================================================================
-            // 【単一パイプライン STEP 3】物理情報への変換 & サスペンション接地適応
+            // 【単一パイプライン STEP 3】物理情報への変換 & サスペンション接地適応 (閉ループ地面ピン留め)
             // =========================================================================
             double groundLocalY = leg.isGrounded ? (leg.groundHitPos.y - bodyPos.y) : targetTipLocal.y;
             if (leg.state == LegState.STANCE && leg.isGrounded) {
-                // 接地中 (STANCE): 地面の凹凸に合わせて足先高さを密着追従
-                targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
+                // 接地中 (STANCE): 足先ワールド座標を地面の接地点にピン留め (真の閉ループ接地拘束: フットスライド完全ゼロ化)
+                if (isMoving) {
+                    if (leg.stanceAnchorWorldPos == null && leg.groundHitPos != null && leg.groundHitPos != Vec3.ZERO) {
+                        // 着地した瞬間の地面ワールド座標 P をピン留め固定！
+                        leg.stanceAnchorWorldPos = leg.groundHitPos;
+                    }
+
+                    if (leg.stanceAnchorWorldPos != null) {
+                        // 地面のピン留め座標 P から機体ローカル座標 L を逆算 (L = R^-1 * (P - B))
+                        Vec3 pinnedLocal = transformWorldToLocal(bodyPos, leg.stanceAnchorWorldPos, rotMat);
+                        double reachSq = Math.pow(pinnedLocal.x - hipLocal.x, 2) + Math.pow(pinnedLocal.z - hipLocal.z, 2);
+                        if (reachSq <= 1.45 * 1.45) {
+                            // 足先は地面の固定点 P に完全に留まり、地面に対して1ミリも滑らない！
+                            targetTipLocal = pinnedLocal;
+                            targetTipWorld = leg.stanceAnchorWorldPos;
+                            // 接地ピン留めされた前後位置から関節スイング角を正確に反映
+                            stepOffset = new Vec3(stepOffset.x, stepOffset.y, -(targetTipLocal.z - restTipLocal.z));
+                        } else {
+                            // 限界リーチ超過時はアンカーを現在接地点へ更新
+                            leg.stanceAnchorWorldPos = leg.groundHitPos;
+                            targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
+                        }
+                    } else {
+                        targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
+                    }
+                } else {
+                    // 静止時: 公称レスト位置で安定接地
+                    leg.stanceAnchorWorldPos = null;
+                    targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
+                }
 
                 // ワールド足場ロックの記憶・更新 (停止時にこの接地点を踏みしめ続ける)
                 if (leg.groundHitPos != null && leg.groundHitPos != Vec3.ZERO) {
                     leg.lockedStanceWorldPos = leg.groundHitPos;
                 }
             } else if (leg.state == LegState.SWING) {
-                // スイング中はロック解除
+                // スイング相 (SWING): ピン留め解除し、前方へ弧を描いてスイング
+                leg.stanceAnchorWorldPos = null;
                 leg.lockedStanceWorldPos = null;
                 leg.isStanceLocked = false;
             }
