@@ -686,8 +686,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         // 物理移動の実行 (サーバー側のみで実行し、クライアント側でのジッター・二重移動を完全排除)
         if (!this.level().isClientSide()) {
-            this.move(MoverType.SELF, this.getDeltaMovement());
-            this.setDeltaMovement(this.getDeltaMovement().multiply(0.80, 0.75, 0.80));
+            // 【仕様書 第5項・第7項 準拠】
+            // 胴体専用・仮想当たり判定によるブロック衝突解決 & 壁ずりスライド移動
+            // Minecraft標準の足元AABBによる段差角への誤衝突を完全にバイパス！
+            Vec3 intendedMovement = this.getDeltaMovement();
+            Vec3 allowedMovement = this.bodyCollider.collideAndSlide(this.level(), this, intendedMovement);
+
+            // 補正後の確定移動量で位置を更新
+            this.setPos(this.getX() + allowedMovement.x, this.getY() + allowedMovement.y, this.getZ() + allowedMovement.z);
+            this.setDeltaMovement(allowedMovement.multiply(0.80, 0.75, 0.80));
+
+            // 他エンティティとの判定・視認・右クリック同期のためバウンディングボックスを更新
+            this.setBoundingBox(this.makeBoundingBox());
         }
 
         // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (0.25秒間隔)
