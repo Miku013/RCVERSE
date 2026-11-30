@@ -2,6 +2,7 @@ package com.microdrone.mod.entity.hexapod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -109,6 +110,22 @@ public class TerrainAnalyzer {
         Direction hitFace = hit.getDirection();
         BlockState state = level.getBlockState(bPos);
         VoxelShape collisionShape = state.getCollisionShape(level, bPos);
+
+        // 【案2-B: エッジスナップ吸着 (Support Margin Edge Snapping)】
+        // ブロック上面(UP)の角・ヘリ (境界線から0.14m以内) に足先が落ちた場合、
+        // わずかな機体揺れで段差下に滑り落ちてチャタリング・車体ねじれ・足浮きを起こすのを完全に防ぐため、
+        // ブロック上面の内側安定領域へスナップさせる。
+        if (hitFace == Direction.UP) {
+            double minX = bPos.getX();
+            double maxX = minX + 1.0;
+            double minZ = bPos.getZ();
+            double maxZ = minZ + 1.0;
+            final double MARGIN = 0.14;
+
+            double clampedX = Mth.clamp(hitPos.x, minX + MARGIN, maxX - MARGIN);
+            double clampedZ = Mth.clamp(hitPos.z, minZ + MARGIN, maxZ - MARGIN);
+            hitPos = new Vec3(clampedX, hitPos.y, clampedZ);
+        }
 
         // 下方向に正常な上面接地(Direction.UP)があり、目標足先の直下に足場がある場合は地面接地を最優先
         // (壁面かすめによる足のブロック側面への誤吸着を完全防止！)

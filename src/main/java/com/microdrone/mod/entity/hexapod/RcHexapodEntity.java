@@ -665,9 +665,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
         applyBodyHeightSuspension();
 
-        // 物理移動の実行 (setPosを使わずmoveのみで移動することで、補間が滑らかになり画面のガタつきを完全排除)
-        this.move(MoverType.SELF, this.getDeltaMovement());
-        this.setDeltaMovement(this.getDeltaMovement().multiply(0.80, 0.75, 0.80));
+        // 物理移動の実行 (サーバー側のみで実行し、クライアント側でのジッター・二重移動を完全排除)
+        if (!this.level().isClientSide()) {
+            this.move(MoverType.SELF, this.getDeltaMovement());
+            this.setDeltaMovement(this.getDeltaMovement().multiply(0.80, 0.75, 0.80));
+        }
 
         // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (0.25秒間隔)
         if (moveMagnitude > 0.05f && this.tickCount % 5 == 0) {
@@ -813,8 +815,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 double spreadAmount = Mth.clamp(dropDepth * 0.52, 0.0, 0.55);
                 autoSpreadX = type.isLeftSide() ? -spreadAmount : spreadAmount;
             } else if (lastGroundY > 0.2) {
-                // 山側: 車体下に縮こまらず、外側を踏みしめて車体を支える
-                autoSpreadX = type.isLeftSide() ? -0.15 : 0.15;
+                // 山側(ブロック上面): ブロックの角から外側へ滑り落ちないよう、初期公称スタンスで安定接地
+                autoSpreadX = 0.0;
             }
             Vec3 targetTipLocal = restTipLocal.add(stepOffset).add(autoSpreadX, 0, 0);
 
@@ -1003,8 +1005,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.raycastEnd = new Vec3(castX, startY - 3.3, castZ);
         }
 
-        // デバッグモード中、またはテストステップ動作中に1秒ごと(20tick)に診断ログをコンソール出力
-        if ((isDebugMode() || getTestStep() > 0) && this.tickCount % 20 == 0) {
+        // デバッグモード中、またはテストステップ動作中に1秒ごと(20tick)に診断ログをサーバーコンソールへ出力 (ログ重複防止)
+        if (!this.level().isClientSide() && (isDebugMode() || getTestStep() > 0) && this.tickCount % 20 == 0) {
             logLegRaycastDiagnostic(null);
         }
     }
