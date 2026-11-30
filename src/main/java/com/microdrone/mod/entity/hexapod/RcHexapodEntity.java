@@ -738,11 +738,25 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         //    段差乗り上げ時も過度な沈み込みを抑制し(最大でも-0.22m)、クリアランスと地面接地を両立。
         double maxAllowableDroop = Math.max(-0.22, clearanceLimit);
         this.targetBodyYOffset = (float) Mth.clamp(diffY * 0.45, maxAllowableDroop, 0.05);
-        this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.20f;
+        if (Math.abs(this.targetBodyYOffset - this.bodyYOffset) < 0.003f) {
+            this.bodyYOffset = this.targetBodyYOffset;
+        } else {
+            this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.20f;
+        }
 
-        if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
-            double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
-            Vec3 cur = this.getDeltaMovement();
+        // 仮想エアサスペンション: PD臨界減衰制御 (Proportional-Derivative Damped Suspension)
+        // P項(バネ復元力)に加え、D項(現在の垂直速度を抑制する強力なダンパー)を導入し、
+        // オーバーシュートによる上下自励振動(チャタリング)を完全に停止・ピタッと静止させる。
+        Vec3 cur = this.getDeltaMovement();
+        if (Math.abs(diffY) <= 0.015) {
+            // 目標車高との差が1.5cm以内の場合: 垂直速度を完全停止してオシレーションを根絶
+            this.setDeltaMovement(cur.x, 0.0, cur.z);
+        } else if (Math.abs(diffY) < 1.2) {
+            // P項: 差分に応じた滑らかな復元速度
+            double pSpeed = diffY * 0.28;
+            // D項: 現在の速度に逆らう強力なダンパーブレーキ (減衰比 0.45)
+            double dForce = -cur.y * 0.45;
+            double springSpeed = Mth.clamp(pSpeed + dForce, -0.15, 0.15);
             this.setDeltaMovement(cur.x, springSpeed, cur.z);
         }
     }
