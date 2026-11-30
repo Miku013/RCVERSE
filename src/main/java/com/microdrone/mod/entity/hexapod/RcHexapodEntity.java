@@ -918,48 +918,19 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             // =========================================================================
-            // 【単一パイプライン STEP 3】物理情報への変換 & サスペンション接地適応 (閉ループ地面ピン留め)
+            // 【単一パイプライン STEP 3】物理情報への変換 & サスペンション接地適応 (自然な幾何学IK)
             // =========================================================================
             double groundLocalY = leg.isGrounded ? (leg.groundHitPos.y - bodyPos.y) : targetTipLocal.y;
             if (leg.state == LegState.STANCE && leg.isGrounded) {
-                // 接地中 (STANCE): 足先ワールド座標を地面の接地点にピン留め (真の閉ループ接地拘束: フットスライド完全ゼロ化)
-                if (isMoving) {
-                    if (leg.stanceAnchorWorldPos == null && leg.groundHitPos != null && leg.groundHitPos != Vec3.ZERO) {
-                        // 着地した瞬間の地面ワールド座標 P をピン留め固定！
-                        leg.stanceAnchorWorldPos = leg.groundHitPos;
-                    }
-
-                    if (leg.stanceAnchorWorldPos != null) {
-                        // 地面のピン留め座標 P から機体ローカル座標 L を逆算 (L = R^-1 * (P - B))
-                        Vec3 pinnedLocal = transformWorldToLocal(bodyPos, leg.stanceAnchorWorldPos, rotMat);
-                        double reachSq = Math.pow(pinnedLocal.x - hipLocal.x, 2) + Math.pow(pinnedLocal.z - hipLocal.z, 2);
-                        if (reachSq <= 1.45 * 1.45) {
-                            // 足先は地面の固定点 P に完全に留まり、地面に対して1ミリも滑らない！
-                            targetTipLocal = pinnedLocal;
-                            targetTipWorld = leg.stanceAnchorWorldPos;
-                            // 接地ピン留めされた前後位置から関節スイング角を正確に反映
-                            stepOffset = new Vec3(stepOffset.x, stepOffset.y, -(targetTipLocal.z - restTipLocal.z));
-                        } else {
-                            // 限界リーチ超過時はアンカーを現在接地点へ更新
-                            leg.stanceAnchorWorldPos = leg.groundHitPos;
-                            targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
-                        }
-                    } else {
-                        targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
-                    }
-                } else {
-                    // 静止時: 公称レスト位置で安定接地
-                    leg.stanceAnchorWorldPos = null;
-                    targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
-                }
+                // 接地中 (STANCE): 地面の凹凸に合わせて足先高さを密着追従 (関節の無理なねじれを完全排除)
+                targetTipLocal = new Vec3(targetTipLocal.x, groundLocalY, targetTipLocal.z);
 
                 // ワールド足場ロックの記憶・更新 (停止時にこの接地点を踏みしめ続ける)
                 if (leg.groundHitPos != null && leg.groundHitPos != Vec3.ZERO) {
                     leg.lockedStanceWorldPos = leg.groundHitPos;
                 }
             } else if (leg.state == LegState.SWING) {
-                // スイング相 (SWING): ピン留め解除し、前方へ弧を描いてスイング
-                leg.stanceAnchorWorldPos = null;
+                // スイング相 (SWING): ロック解除し、前方へ弧を描いて自然にスイング
                 leg.lockedStanceWorldPos = null;
                 leg.isStanceLocked = false;
             }
@@ -1080,50 +1051,43 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         // =========================================================================
-        // 【脚主導移動 Step 1〜3】接地脚からの推進力ベクトル & 旋回トルク計算 (正のフィードバック完全遮断)
+        // 【脚主導移動 Step 1〜3】接地支持率に基づく推進力ベクトル & 旋回差動角の算出
+        // (見かけの接線誤差を完全排除し、進行方向への純粋な蹴り出し反力に厳格連動)
         // =========================================================================
-        Vec3 totalPropulsion = Vec3.ZERO;
-        int validLegCount = 0;
-        Matrix4f effectivePrevRotMat = this.prevRotMat != null ? this.prevRotMat : rotMat;
-
+        int groundedCount = 0;
         for (HexapodLeg leg : legs) {
-            boolean isGroundedStance = (leg.state == LegState.STANCE && leg.isGrounded);
-            if (isGroundedStance && leg.wasGroundedStance && leg.prevLocalTipPos != Vec3.ZERO) {
-                // 接地中は足先が地面上で静止しているため、ローカル足先変位の反力として車体が推進する
-                Vec3 wOld = transformLocalDeltaToWorld(leg.prevLocalTipPos.x, leg.prevLocalTipPos.y, leg.prevLocalTipPos.z, effectivePrevRotMat);
-                Vec3 wNew = transformLocalDeltaToWorld(leg.localTipPos.x, leg.localTipPos.y, leg.localTipPos.z, rotMat);
-                Vec3 legPropulsion = wOld.subtract(wNew);
-
-                // 外れ値フィルタ: 1tickあたりの極端なジャンプ（接地判定切り替えや回転アーティファクト）を除外
-                if (legPropulsion.horizontalDistanceSqr() < 0.20 * 0.20) {
-                    totalPropulsion = totalPropulsion.add(legPropulsion);
-                    validLegCount++;
-                }
+            if (leg.state == LegState.STANCE && leg.isGrounded) {
+                groundedCount++;
             }
-            leg.prevLocalTipPos = leg.localTipPos;
-            leg.wasGroundedStance = isGroundedStance;
         }
+        this.groundedStanceLegCount = groundedCount;
+        this.shadowGroundedCount = groundedCount;
 
-        if (validLegCount > 0) {
-            Vec3 avgPropulsion = totalPropulsion.scale(1.0 / validLegCount);
-            this.footPropulsion = avgPropulsion;
-            this.groundedStanceLegCount = validLegCount;
-            this.shadowFootPropulsion = avgPropulsion;
-            this.shadowGroundedCount = validLegCount;
+        // 期待支持脚数 (Tripod=3脚, Wave=5脚)
+        float expectedStanceCount = Mth.lerp(this.adaptiveBlend, 3.0f, 5.0f);
+        float supportRatio = Math.min(1.0f, (float) groundedCount / expectedStanceCount);
+
+        // 1. 前進・後退の物理推進力: 脚の蹴り出しストローク速度と機体前進速度を100%完全同期
+        if (Math.abs(fwd) > 0.05f && groundedCount > 0) {
+            float basePhaseStep = Mth.lerp(this.adaptiveBlend, Math.max(Math.abs(fwd), Math.abs(str)) * 0.115f, Math.max(Math.abs(fwd), Math.abs(str)) * 0.075f);
+            double strideSpeed = (HexapodGait.DEFAULT_STEP_LENGTH / 0.5) * basePhaseStep;
+            double speed = fwd * strideSpeed * this.safetySpeedMultiplier * supportRatio;
+
+            float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
+            double mx = -Math.sin(yawRad) * speed;
+            double mz = Math.cos(yawRad) * speed;
+            this.footPropulsion = new Vec3(mx, 0.0, mz);
+            this.shadowFootPropulsion = this.footPropulsion;
         } else {
             this.footPropulsion = Vec3.ZERO;
-            this.groundedStanceLegCount = 0;
             this.shadowFootPropulsion = Vec3.ZERO;
-            this.shadowGroundedCount = 0;
         }
 
-        // 【安全・確実な脚主導旋回角 (度) の算出】
-        // 車体の見かけの回転によるフィードバックを完全遮断し、Gait差動入力 × 接地支持率から安全に算出
-        if (Math.abs(str) > 0.05f && validLegCount > 0) {
+        // 2. 左右差動旋回: Gait差動指令 × 接地支持率から安全・正確に算出 (スピン絶対防止)
+        if (Math.abs(str) > 0.05f && groundedCount > 0) {
             float turnSpeed = Mth.lerp(this.adaptiveBlend, 2.8f, 2.0f);
-            float supportRatio = Math.min(1.0f, (float) validLegCount / 3.0f); // 3脚以上接地で100%発揮
-            float targetYawDelta = str * turnSpeed * safetySpeedMultiplier * supportRatio;
-            this.footDrivenYawDelta = Mth.clamp(targetYawDelta, -3.5f, 3.5f); // 1tick最大3.5度に安全クランプ (スピン絶対防止)
+            float targetYawDelta = str * turnSpeed * this.safetySpeedMultiplier * supportRatio;
+            this.footDrivenYawDelta = Mth.clamp(targetYawDelta, -3.5f, 3.5f);
         } else {
             this.footDrivenYawDelta = 0.0f;
         }
