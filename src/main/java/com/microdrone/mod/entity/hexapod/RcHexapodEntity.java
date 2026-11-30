@@ -900,8 +900,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 高低差・外側展開量(xSpread)に応じたHipYaw外開き適応 (モデルボーンと目標足先を完全に合致！)
             double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
             if (xSpread > 0.03) {
-                // 外開き量に比例してHipYawを力強くハの字展開 (最大約30度外開き)
-                float spreadAngle = (float) (Mth.clamp(xSpread, 0.0, 0.60) * 52.0);
+                // 外開き量に比例してHipYawを力強くハの字展開 (最大約35度外開き)
+                float spreadAngle = (float) (Mth.clamp(xSpread, 0.0, 0.60) * 65.0);
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
                     // 前脚: 外側前方へガバッと開く (左前=+, 右前=-)
                     leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
@@ -914,8 +914,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 }
             }
 
-            // 安全リミッター: ハの字初期角(±30度) + 外開き展開角(±26度)がフルに発揮できるようクランプを±58度へ拡大
-            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -58.0f, 58.0f);
+            // 安全リミッター: ハの字初期角(±30度) + 外開き展開角(±35度)がフルに発揮できるようクランプを±65度へ拡大
+            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -65.0f, 65.0f);
 
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
@@ -940,12 +940,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -15.0f;
                 } else if (dropDepth > 0.15 || residualY < -0.10) {
                     // 【谷側ワイドスタンス踏ん張り】
-                    // 1. 太もも(Upper)の垂直落下を機械的に完全防止！
-                    //    Upperを真下(-40〜-50度)に落とすとHipYawのハの字展開が効かなくなるため、最大でも-18度にクランプし斜め下を維持。
-                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust, -18.0f, 20.0f);
-                    // 2. 膝下(Lower)を外側斜め下へピーンと力強く伸ばす！
-                    //    段差の深さ分はLowerを外側へ突っ張らせることで吸収し、太ももから足先へ一直線にハの字展開。
-                    leg.targetLowerPitch = (float) Mth.clamp(-residualY * 36.0 + 12.0, 15.0, 48.0);
+                    // 1. 太もも(Upper)の外側張り出し維持！
+                    //    初期キューブ回転(-45度)から下向きに落とさず、わずかにリフト(+2〜+18度)させることで水平〜斜め35度の力強い張り出しをキープ。
+                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust * 0.15f + 6.0f, 2.0f, 18.0f);
+                    // 2. 膝下(Lower)を外側斜め下へピーンと最大65度まで力強く伸ばす！
+                    //    段差の深さ分はLowerを外側へ突っ張らせることで完全に吸収し、太ももから足先へ一直線にハの字展開。
+                    leg.targetLowerPitch = (float) Mth.clamp(-residualY * 46.0 + 16.0, 30.0, 65.0);
                 } else if (lastGroundY > 0.2 || residualY > 0.10) {
                     // 【山側ブロック上面接地】
                     // Upperを持ち上げ、Lowerは適度に膝を曲げて高さを吸収
