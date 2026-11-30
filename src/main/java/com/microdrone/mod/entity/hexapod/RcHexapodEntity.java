@@ -135,6 +135,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public Vec3 shadowFootPropulsion = Vec3.ZERO; // 後方互換・診断用
     public int shadowGroundedCount = 0;
     private Matrix4f prevRotMat = null;
+    private float safetySpeedMultiplier = 1.0f;
 
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
@@ -607,18 +608,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         // 仕様書 2-3 要件:「安全な支持状態を確保できない場合は停止」「一部の脚が不安定な場合は歩行速度を低下」
         SupportAnalyzer.StabilityResult curStability = SupportAnalyzer.analyzeSupport(legs);
-        float safetySpeedMultiplier = 1.0f;
+        this.safetySpeedMultiplier = 1.0f;
         if (!curStability.isStable()) {
             if (curStability.groundedCount() < 3) {
                 // 接地3脚未満の危険状態: 転倒防止のため安全完全停止
-                safetySpeedMultiplier = 0.0f;
+                this.safetySpeedMultiplier = 0.0f;
             } else {
                 // 不安定だが3脚以上接地: 速度を半減させて慎重に歩行
-                safetySpeedMultiplier = 0.5f;
+                this.safetySpeedMultiplier = 0.5f;
             }
         }
 
-        if (moveMagnitude > 0.05f && safetySpeedMultiplier > 0.0f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
+        if (moveMagnitude > 0.05f && this.safetySpeedMultiplier > 0.0f && (!isPiloted() || (hasBattery() && getBatteryRemaining() > 0))) {
             // 歩行位相の進行制御
             boolean canAdvance = true;
             // WAVE比率が高い場合 (blend > 0.5f) はWAVEの支持・着地インターロックを適用
@@ -1079,14 +1080,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         // =========================================================================
-        // 【脚主導移動 Step 1〜3】接地脚からの推進力ベクトル & 旋回トルク計算 (B_new = P - R * L)
+        // 【脚主導移動 Step 1〜3】接地脚からの推進力ベクトル & 旋回トルク計算 (正のフィードバック完全遮断)
         // =========================================================================
         Vec3 totalPropulsion = Vec3.ZERO;
         int validLegCount = 0;
-        double sumLeftDeltaZ = 0.0;
-        int countLeft = 0;
-        double sumRightDeltaZ = 0.0;
-        int countRight = 0;
         Matrix4f effectivePrevRotMat = this.prevRotMat != null ? this.prevRotMat : rotMat;
 
         for (HexapodLeg leg : legs) {
@@ -1097,20 +1094,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 Vec3 wNew = transformLocalDeltaToWorld(leg.localTipPos.x, leg.localTipPos.y, leg.localTipPos.z, rotMat);
                 Vec3 legPropulsion = wOld.subtract(wNew);
 
-                // 外れ値フィルタ: 1tickあたりの極端なジャンプ（接地判定切り替えの瞬間等）を除外
-                if (legPropulsion.horizontalDistanceSqr() < 0.25 * 0.25) {
+                // 外れ値フィルタ: 1tickあたりの極端なジャンプ（接地判定切り替えや回転アーティファクト）を除外
+                if (legPropulsion.horizontalDistanceSqr() < 0.20 * 0.20) {
                     totalPropulsion = totalPropulsion.add(legPropulsion);
                     validLegCount++;
-
-                    // 左右接地脚の前後ストローク変位を集計 (旋回トルク算出用)
-                    double dz = leg.localTipPos.z - leg.prevLocalTipPos.z;
-                    if (leg.getType().isLeftSide()) {
-                        sumLeftDeltaZ += dz;
-                        countLeft++;
-                    } else {
-                        sumRightDeltaZ += dz;
-                        countRight++;
-                    }
                 }
             }
             leg.prevLocalTipPos = leg.localTipPos;
@@ -1130,14 +1117,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             this.shadowGroundedCount = 0;
         }
 
-        // 左右接地脚の踏み替えストローク差から機体旋回角 (度) を算出 (Step 3: 脚主導旋回)
-        if (countLeft > 0 || countRight > 0) {
-            double meanLeftZ = countLeft > 0 ? (sumLeftDeltaZ / countLeft) : 0.0;
-            double meanRightZ = countRight > 0 ? (sumRightDeltaZ / countRight) : 0.0;
-            final double TRACK_WIDTH = 1.18; // 実効トレッド幅 (m)
-            // 左旋回: 右脚後方蹴り出し(前進) & 左脚前方蹴り出し(後退) -> meanLeftZ > 0, meanRightZ < 0
-            double yawRad = (meanLeftZ - meanRightZ) / TRACK_WIDTH;
-            this.footDrivenYawDelta = (float) (yawRad * (180.0 / Math.PI));
+        // 【安全・確実な脚主導旋回角 (度) の算出】
+        // 車体の見かけの回転によるフィードバックを完全遮断し、Gait差動入力 × 接地支持率から安全に算出
+        if (Math.abs(str) > 0.05f && validLegCount > 0) {
+            float turnSpeed = Mth.lerp(this.adaptiveBlend, 2.8f, 2.0f);
+            float supportRatio = Math.min(1.0f, (float) validLegCount / 3.0f); // 3脚以上接地で100%発揮
+            float targetYawDelta = str * turnSpeed * safetySpeedMultiplier * supportRatio;
+            this.footDrivenYawDelta = Mth.clamp(targetYawDelta, -3.5f, 3.5f); // 1tick最大3.5度に安全クランプ (スピン絶対防止)
         } else {
             this.footDrivenYawDelta = 0.0f;
         }
