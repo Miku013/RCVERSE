@@ -80,11 +80,12 @@ public class HexapodDebugRenderer {
                 renderBox(pose, consumer, rTip, 0.05f, r, g, b, 1.0f);                 // Tip (足先): 状態色
             }
 
-            // 3. レイキャスト探索線 (足先の上方 +0.5m ➜ 実際の接地面)
-            double localHitY = leg.isGrounded ? (leg.groundHitPos.y - hexapod.getY()) : (rTip.y - 0.5);
-            Vec3 rCastStart = new Vec3(rTip.x, rTip.y + 0.5, rTip.z);
-            Vec3 rHit = new Vec3(rTip.x, localHitY, rTip.z);
-            line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.5f);
+            // 3. レイキャスト探索線 (足先の上方 +0.6m ➜ 実際の接地面 rTip)
+            // ワールドY差分(groundHitPos.y - hexapod.getY())による描画フレーム(PartialTick)非同期ジッターを完全排除し、
+            // 完全に静止した車体ローカル座標系(rTip)に100%同期
+            Vec3 rHit = rTip;
+            Vec3 rCastStart = new Vec3(rTip.x, rTip.y + 0.6, rTip.z);
+            line(pose, consumer, rCastStart, rHit, 0.8f, 0.8f, 0.2f, 0.6f);
             // 接地点マーカー (クロスヘア十字)
             renderCrosshair(pose, consumer, rHit, 0.08f, isWall ? 1.0f : r, isWall ? 0.85f : g, isWall ? 0.1f : b, 1.0f);
 
