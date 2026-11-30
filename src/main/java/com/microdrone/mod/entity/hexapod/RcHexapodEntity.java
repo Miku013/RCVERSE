@@ -982,10 +982,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -15.0f;
                 } else if (lastGroundY >= 0.0) {
                     // 【山側ブロック上面接地 (フルブロック / ハーフブロック)】
-                    // 車体より高いブロックの上に乗っている脚は、前後の高低差差分(residualY)に関わらず100%山側として判定。
-                    // 膝を空中に跳ね上げる突っ張り処理を完全に排除し、上面に合わせて膝を適度に曲げて密着接地！
+                    // 上下ともに破綻しない自然な可動域バランス:
+                    // 1. 上方向(-35度): 高段差で膝をしなやかに曲げて車体へのめり込み・跳ね上がりを防止
+                    // 2. 下方向(+38度): 車体が前上がり等で傾いた際、膝下をしっかり伸ばしてブロック上面に密着接地
                     leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust * 0.45f + 2.0f, -12.0f, 32.0f);
-                    leg.targetLowerPitch = (float) Mth.clamp(-pitchAdjust * 0.40f - 8.0f, -28.0f, 2.0f);
+                    leg.targetLowerPitch = (float) Mth.clamp(-pitchAdjust * 0.45f - 8.0f, -35.0f, 38.0f);
                 } else if (dropDepth > 0.15 && lastGroundY < -0.15) {
                     // 【谷側ワイドスタンス踏ん張り (草ブロック等の低い地面)】
                     // 車体より明らかに低い地面にいる脚のみが外側へ力強くハの字突っ張り！
