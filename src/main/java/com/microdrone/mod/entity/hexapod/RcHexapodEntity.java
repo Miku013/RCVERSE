@@ -834,12 +834,20 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
             Vec3 targetTipLocal = restTipLocal.add(stepOffset).add(autoSpreadX, 0, 0);
 
-            // ワールド足場ロック機構 (Stance Foot Locking: 停止時も外開きスタンスを完全保証)
-            if (!isMoving && getTestStep() == 0 && !isIkTestMode() && leg.lockedStanceWorldPos != null) {
+            // ワールド足場ロック機構 (Stance Foot Locking: 停止時も外開きスタンスを完全保証 & ジッター完全排除)
+            if (!isMoving && getTestStep() == 0 && !isIkTestMode()) {
+                // 静止時は車体ローカルの前後位置(Z)を公称レスト位置(restTipLocal.z)に厳格固定！
+                // 逆変換による浮動小数点誤差ジッターを完全排除し、HipYawを0度にビタッと固定
+                double targetX = restTipLocal.x + autoSpreadX;
+                double targetZ = restTipLocal.z;
+                targetTipLocal = new Vec3(targetX, targetTipLocal.y, targetZ);
+                stepOffset = new Vec3(autoSpreadX, 0, 0);
+                leg.isStanceLocked = true;
+                leg.lockedStanceWorldPos = null;
+            } else if (leg.lockedStanceWorldPos != null) {
                 Vec3 lockedLocal = transformWorldToLocal(bodyPos, leg.lockedStanceWorldPos, rotMat);
                 double distSq = Math.pow(lockedLocal.x - hipLocal.x, 2) + Math.pow(lockedLocal.z - hipLocal.z, 2);
                 if (distSq <= 1.55 * 1.55 && Math.abs(lockedLocal.z - restTipLocal.z) <= 0.45) {
-                    // Xは外開きワイドスタンス位置を維持し、Zはロックされた前後位置、Yは接地高さを採用
                     double targetX = restTipLocal.x + autoSpreadX;
                     targetTipLocal = new Vec3(targetX, lockedLocal.y, lockedLocal.z);
                     stepOffset = new Vec3(autoSpreadX, 0, -(targetTipLocal.z - restTipLocal.z));
@@ -984,14 +992,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.targetModelUpperPitch = leg.targetUpperPitch;
             leg.targetModelLowerPitch = leg.targetLowerPitch;
 
-            // 滑らかな関節角度の補間 (Lerp)
-            leg.currentHipYaw += (leg.targetHipYaw - leg.currentHipYaw) * 0.35f;
-            leg.currentUpperPitch += (leg.targetUpperPitch - leg.currentUpperPitch) * 0.35f;
-            leg.currentLowerPitch += (leg.targetLowerPitch - leg.currentLowerPitch) * 0.35f;
+            // 滑らかな関節角度の補間 (Lerp & デッドゾーンによる微小振動ゼロ化)
+            leg.currentHipYaw = approachAngle(leg.currentHipYaw, leg.targetHipYaw, 0.35f, 0.05f);
+            leg.currentUpperPitch = approachAngle(leg.currentUpperPitch, leg.targetUpperPitch, 0.35f, 0.05f);
+            leg.currentLowerPitch = approachAngle(leg.currentLowerPitch, leg.targetLowerPitch, 0.35f, 0.05f);
 
-            leg.modelHipYaw += (leg.targetModelHipYaw - leg.modelHipYaw) * 0.35f;
-            leg.modelUpperPitch += (leg.targetModelUpperPitch - leg.modelUpperPitch) * 0.35f;
-            leg.modelLowerPitch += (leg.targetModelLowerPitch - leg.modelLowerPitch) * 0.35f;
+            leg.modelHipYaw = approachAngle(leg.modelHipYaw, leg.targetModelHipYaw, 0.35f, 0.05f);
+            leg.modelUpperPitch = approachAngle(leg.modelUpperPitch, leg.targetModelUpperPitch, 0.35f, 0.05f);
+            leg.modelLowerPitch = approachAngle(leg.modelLowerPitch, leg.targetModelLowerPitch, 0.35f, 0.05f);
 
             // =========================================================================
             // 【単一パイプライン STEP 5】関節チェーン座標 & デバッグ描画・レイキャスト始点確定
@@ -1036,6 +1044,20 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         Vector3f v = new Vector3f((float) (worldPos.x - origin.x), (float) (worldPos.y - origin.y), (float) (worldPos.z - origin.z));
         inv.transformPosition(v);
         return new Vec3(v.x, v.y, v.z);
+    }
+
+    public boolean isMoving() {
+        float f = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_FORWARD) : this.inputForward;
+        float s = this.level().isClientSide() ? this.entityData.get(DATA_INPUT_STEER) : this.inputSteer;
+        return Math.max(Math.abs(f), Math.abs(s)) > 0.05f;
+    }
+
+    private static float approachAngle(float current, float target, float speed, float deadzone) {
+        float diff = target - current;
+        if (Math.abs(diff) < deadzone) {
+            return target;
+        }
+        return current + diff * speed;
     }
 
     // -------------------------------------------------------------

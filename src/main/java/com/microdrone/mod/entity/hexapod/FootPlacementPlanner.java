@@ -38,8 +38,11 @@ public class FootPlacementPlanner {
         List<FootCandidate> candidates = new ArrayList<>();
         Vec3 hipPos = leg.worldHipPos;
 
-        // 1. 候補地点の生成 (中央 + 前後左右斜めの9点パターン)
-        double[][] offsets = {
+        // 静止時は中央1点のみ、移動中は中央+周囲8点の9点パターンで候補探索
+        boolean isEntityIdle = (entity instanceof RcHexapodEntity hexapod) && !hexapod.isMoving() && hexapod.getTestStep() == 0 && !hexapod.isIkTestMode();
+        double[][] offsets = isEntityIdle ? new double[][] {
+                {0.0, 0.0}              // 静止中: 足元中央のみ (周囲スキャンの点滅・チャタリングを完全防止)
+        } : new double[][] {
                 {0.0, 0.0},             // 0: 中央 (公称目標地点)
                 {SEARCH_RADIUS, 0.0},   // 1: 前
                 {-SEARCH_RADIUS, 0.0},  // 2: 後
