@@ -901,7 +901,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
             if (xSpread > 0.03) {
                 // 外開き量に比例してHipYawを力強くハの字展開 (最大約30度外開き)
-                float spreadAngle = (float) (Mth.clamp(xSpread, 0.0, 0.60) * 48.0);
+                float spreadAngle = (float) (Mth.clamp(xSpread, 0.0, 0.60) * 52.0);
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
                     // 前脚: 外側前方へガバッと開く (左前=+, 右前=-)
                     leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
@@ -914,8 +914,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 }
             }
 
-            // 安全リミッター: HipYawが最大±42度を超えてボーンが裏返るのを機械的に完全防止
-            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -42.0f, 42.0f);
+            // 安全リミッター: ハの字初期角(±30度) + 外開き展開角(±26度)がフルに発揮できるようクランプを±58度へ拡大
+            leg.targetHipYaw = Mth.clamp(leg.targetHipYaw, -58.0f, 58.0f);
 
             double yLift = step.localOffset().y;
             float liftPitch = (float) (yLift / HexapodGait.DEFAULT_STEP_HEIGHT * 25.0);
@@ -931,32 +931,30 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 double expectedLocalGroundY = nominalGroundY + rollOffsetY + pitchOffsetY - this.bodyYOffset;
                 double residualY = groundLocalY - expectedLocalGroundY;
 
-                // 残差屈伸: 1ブロック(1m)の段差でも地面に届くようストローク角を最大50度まで拡大
+                // 残差屈伸: 段差に応じたストローク
                 float pitchAdjust = (float) (residualY * 32.0);
-                pitchAdjust = Mth.clamp(pitchAdjust, -50.0f, 50.0f);
 
-                if (dropDepth > 0.15) {
-                    // 谷側: 斜め外側へ力強く突っ張って車体を支える
-                    pitchAdjust -= 12.0f;
-                } else if (lastGroundY > 0.2) {
-                    // 山側: 膝を縮こまらせず、適度に突っ張って機体をブロック角から押し上げる (クリアランス確保・リフトアップ)
-                    pitchAdjust += 4.0f;
-                }
-
-                leg.targetUpperPitch = pitchAdjust;
                 if (terrain.isWallContact()) {
                     // 壁面突っ張り接地 (Climbing Bracing: ブロック垂直壁面を押し出して車体を支える)
                     leg.targetUpperPitch = Math.max(pitchAdjust, 8.0f);
                     leg.targetLowerPitch = -15.0f;
-                } else if (pitchAdjust < 0) {
-                    // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
-                    // Upperが下へ向いた分、Lowerは膝を外側へ力強く伸ばして押し広げる (膝を伸ばして突っ張るワイドスタンス！)
-                    // 正値を与えることで、親ボーン(Upper)の下向き回転を相殺し、斜め外側へピーンと展開
-                    leg.targetLowerPitch = -pitchAdjust * 0.75f;
+                } else if (dropDepth > 0.15 || residualY < -0.10) {
+                    // 【谷側ワイドスタンス踏ん張り】
+                    // 1. 太もも(Upper)の垂直落下を機械的に完全防止！
+                    //    Upperを真下(-40〜-50度)に落とすとHipYawのハの字展開が効かなくなるため、最大でも-18度にクランプし斜め下を維持。
+                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust, -18.0f, 20.0f);
+                    // 2. 膝下(Lower)を外側斜め下へピーンと力強く伸ばす！
+                    //    段差の深さ分はLowerを外側へ突っ張らせることで吸収し、太ももから足先へ一直線にハの字展開。
+                    leg.targetLowerPitch = (float) Mth.clamp(-residualY * 36.0 + 12.0, 15.0, 48.0);
+                } else if (lastGroundY > 0.2 || residualY > 0.10) {
+                    // 【山側ブロック上面接地】
+                    // Upperを持ち上げ、Lowerは適度に膝を曲げて高さを吸収
+                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust + 4.0f, -10.0f, 40.0f);
+                    leg.targetLowerPitch = (float) Mth.clamp(-pitchAdjust * 0.4f, -25.0f, 5.0f);
                 } else {
-                    // 地面が高い側 (山側・木材ブロック上):
-                    // Upperが持ち上がり、Lowerは膝を適度に曲げて高さを吸収 (縮こまりすぎ防止)
-                    leg.targetLowerPitch = -pitchAdjust * 0.25f;
+                    // 平坦地
+                    leg.targetUpperPitch = Mth.clamp(pitchAdjust, -25.0f, 25.0f);
+                    leg.targetLowerPitch = -pitchAdjust * 0.5f;
                 }
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
