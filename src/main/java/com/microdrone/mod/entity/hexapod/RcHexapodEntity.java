@@ -757,6 +757,21 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         this.bodyRoll += (this.targetBodyRoll - this.bodyRoll) * 0.20f;
         this.bodyPitch += (this.targetBodyPitch - this.bodyPitch) * 0.20f;
 
+        // 水平上面を捉えている接地脚の有無を判定 (空中滞空または崖からの自由落下)
+        boolean isAirborne = (pose.maxGroundY() == Double.NEGATIVE_INFINITY) || (this.groundedStanceLegCount < 2);
+
+        Vec3 cur = this.getDeltaMovement();
+
+        if (isAirborne) {
+            // 【高所・空中からの自然な自由落下】
+            // サスペンションを解除し、Minecraft標準の自然重力 (-0.08m/tick) で滑らかに落下
+            double fallVy = Math.max(cur.y - 0.08, -1.2);
+            this.setDeltaMovement(cur.x, fallVy, cur.z);
+            this.targetBodyYOffset = 0.0f;
+            this.bodyYOffset += (0.0f - this.bodyYOffset) * 0.20f;
+            return;
+        }
+
         // 仮想エアサスペンション: 高さ差分に応じた滑らかな垂直速度をmove直前に付与
         double targetBodyY = pose.targetCenterY();
         double currentY = this.getY();
@@ -786,7 +801,6 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         // 仮想エアサスペンション: PD臨界減衰制御 (Proportional-Derivative Damped Suspension)
         // P項(バネ復元力)に加え、D項(現在の垂直速度を抑制する強力なダンパー)を導入し、
         // オーバーシュートによる上下自励振動(チャタリング)を完全に停止・ピタッと静止させる。
-        Vec3 cur = this.getDeltaMovement();
         if (Math.abs(diffY) <= 0.015) {
             // 目標車高との差が1.5cm以内の場合: 垂直速度を完全停止してオシレーションを根絶
             this.setDeltaMovement(cur.x, 0.0, cur.z);
@@ -795,7 +809,22 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double pSpeed = diffY * 0.32;
             // D項: 現在の速度に逆らう強力なダンパーブレーキ (減衰比 0.45)
             double dForce = -cur.y * 0.45;
-            double springSpeed = Mth.clamp(pSpeed + dForce, -0.20, 0.24); // 登坂時の車体引き上げ上限を+0.24に拡大
+            double springSpeed = pSpeed + dForce;
+
+            // 【1. 壁登り・空中スタック防止リミッター】
+            // 胴体が壁に接触している時は、壁をよじ登る動きを物理的に遮断 (最大でも微小な+0.04m/tickに制限)
+            if (this.bodyCollider.isColliding()) {
+                springSpeed = Math.min(springSpeed, 0.04);
+            }
+
+            // 【2. 脚の幾何学的リーチ上限リミッター (宙吊り防止)】
+            // 車体が最高接地点から0.40m以上高く離れた場合はこれ以上の上昇を完全に禁止
+            if (pose.maxGroundY() > Double.NEGATIVE_INFINITY && (currentY - pose.maxGroundY()) > 0.40) {
+                springSpeed = Math.min(springSpeed, 0.0);
+            }
+
+            // 【3. 1ブロック段差登坂時の力強い引き上げ許容】
+            springSpeed = Mth.clamp(springSpeed, -0.25, 0.24);
             this.setDeltaMovement(cur.x, springSpeed, cur.z);
         }
     }

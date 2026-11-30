@@ -91,9 +91,9 @@ public class AdaptiveBodyStabilizer {
             }
         }
 
-        // 接地脚が2本以下の場合は現在の高さを維持
+        // 接地脚が2本未満の場合 (空中滞空状態・崖からの自由落下)
         if (totalCount < 2) {
-            return new BodyPose(0.0f, 0.0f, bodyPos.y, bodyPos.y, bodyPos.y);
+            return new BodyPose(0.0f, 0.0f, bodyPos.y, maxGroundY, minGroundY);
         }
 
         double avgCenterY = totalGroundSum / totalCount;
