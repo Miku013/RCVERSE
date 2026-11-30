@@ -19,11 +19,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class TerrainAnalyzer {
 
-    // 探索パラメータ
+    // 探索パラメータ (走破性向上チューニング)
     public static final double FOOT_SPHERE_RADIUS = 0.08;   // 足先仮想球体半径 (m: めり込み防止オフセット)
-    private static final double DEFAULT_DOWN_DIST = 2.5;   // 下方向探索距離
-    private static final double DEFAULT_UP_OFFSET = 0.8;    // スキャン開始高さ (足先基準の上方オフセット)
-    private static final double FORWARD_CHECK_DIST = 0.6;   // 前方向障害物探索距離
+    private static final double DEFAULT_DOWN_DIST = 2.8;   // 下方向探索距離
+    private static final double DEFAULT_UP_OFFSET = 1.35;   // スキャン開始高さ (足先基準の上方オフセット: 1.0m段差を確実に上から捕捉)
+    private static final double FORWARD_CHECK_DIST = 0.95;  // 前方向障害物探索距離 (歩幅拡大に合わせて先読み範囲を拡張)
     private static final double SLOPE_SAMPLE_RADIUS = 0.20; // 傾斜計測用の周辺サンプリング半径
 
     /**

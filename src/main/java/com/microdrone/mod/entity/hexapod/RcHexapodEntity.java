@@ -773,12 +773,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         if (Math.abs(diffY) <= 0.015) {
             // 目標車高との差が1.5cm以内の場合: 垂直速度を完全停止してオシレーションを根絶
             this.setDeltaMovement(cur.x, 0.0, cur.z);
-        } else if (Math.abs(diffY) < 1.2) {
-            // P項: 差分に応じた滑らかな復元速度
-            double pSpeed = diffY * 0.28;
+        } else if (Math.abs(diffY) < 1.4) {
+            // P項: 差分に応じた滑らかな復元速度 (段差登坂時はより力強く追従)
+            double pSpeed = diffY * 0.32;
             // D項: 現在の速度に逆らう強力なダンパーブレーキ (減衰比 0.45)
             double dForce = -cur.y * 0.45;
-            double springSpeed = Mth.clamp(pSpeed + dForce, -0.15, 0.15);
+            double springSpeed = Mth.clamp(pSpeed + dForce, -0.20, 0.24); // 登坂時の車体引き上げ上限を+0.24に拡大
             this.setDeltaMovement(cur.x, springSpeed, cur.z);
         }
     }
@@ -889,7 +889,17 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             Vec3 idealTipLocal = restTipLocal.add(stepOffset).add(autoSpreadX, 0, 0);
             Vec3 idealTipWorld = transformLocalToWorld(bodyPos, idealTipLocal.x, idealTipLocal.y, idealTipLocal.z, rotMat);
             Vec3 targetTipWorld = transformLocalToWorld(bodyPos, targetTipLocal.x, targetTipLocal.y, targetTipLocal.z, rotMat);
-            Vec3 moveDir = this.getDeltaMovement();
+
+            // 操作入力に基づく意図された進行方向ベクトル (静止時でもW/S入力があれば即座に前方段差スキャンを作動)
+            Vec3 moveDir;
+            if (Math.abs(fwd) > 0.05f) {
+                float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
+                double fwdX = -Math.sin(yawRad) * fwd;
+                double fwdZ = Math.cos(yawRad) * fwd;
+                moveDir = new Vec3(fwdX, this.getDeltaMovement().y, fwdZ);
+            } else {
+                moveDir = this.getDeltaMovement();
+            }
 
             // 地形認識 (TerrainAnalyzer: 空間3Dレイキャストによる壁面突っ張り検知 & 足先仮想球体めり込み防止)
             TerrainResult terrain = TerrainAnalyzer.analyzeFootTerrain(this.level(), this, hipWorldPos, idealTipWorld, moveDir);
@@ -940,7 +950,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // =========================================================================
             // レイキャスト目標足先 (targetTipLocal) と100%同一のオフセット値から関節角度を算出
             double zStroke = stepOffset.z;
-            float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 22.0);
+            float swingYaw = (float) (zStroke / (HexapodGait.DEFAULT_STEP_LENGTH * 0.5) * 30.0); // スイング角度を±30度に拡大し、ダイナミックな歩行アニメーションを実現
             leg.targetHipYaw = type.isLeftSide() ? swingYaw : -swingYaw;
 
             // 高低差・外側展開量(xSpread)に応じたHipYaw外開き適応 (モデルボーンと目標足先を完全に合致！)
@@ -1004,10 +1014,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -pitchAdjust * 0.5f;
                 }
             } else {
-                // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)
-                float clampedPitch = Mth.clamp(liftPitch, -55.0f, 55.0f);
+                // 遊脚スイング時の足上げピッチ (段差走破リフト対応・力強い跨ぎ越し)
+                float clampedPitch = Mth.clamp(liftPitch, -60.0f, 60.0f);
                 leg.targetUpperPitch = clampedPitch;
-                leg.targetLowerPitch = -clampedPitch * 0.8f;
+                leg.targetLowerPitch = -clampedPitch * 0.85f;
             }
 
             // モデル描画側へ100%同一の関節目標角度を完全同期

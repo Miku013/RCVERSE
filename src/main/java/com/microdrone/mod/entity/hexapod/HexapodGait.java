@@ -9,9 +9,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public class HexapodGait {
 
-    // 歩行パラメータ
-    public static final double DEFAULT_STEP_LENGTH = 0.35; // 1歩の前後ストローク幅 (m)
-    public static final double DEFAULT_STEP_HEIGHT = 0.20; // スイング時の足上げ高さ (m)
+    // 歩行パラメータ (ふり幅・走破性向上チューニング)
+    public static final double DEFAULT_STEP_LENGTH = 0.48; // 1歩の前後ストローク幅 (m: 0.35 -> 0.48 に拡大し、ダイナミックな踏み出しを実現)
+    public static final double DEFAULT_STEP_HEIGHT = 0.26; // スイング時の足上げ高さ (m: 0.20 -> 0.26 に引き上げ、障害物・段差の跨ぎ越しを強化)
 
     /**
      * 脚がトライポッド歩行のグループAに属するかどうか判定
