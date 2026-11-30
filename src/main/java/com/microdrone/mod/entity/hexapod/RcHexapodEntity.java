@@ -128,9 +128,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float adaptiveBlend = 0.0f; // 0.0f=TRIPOD, 1.0f=WAVE
     public float targetAdaptiveBlend = 0.0f;
 
-    // 脚主導移動 (Foot-driven locomotion) 接地脚推進力ベクトル
+    // 脚主導移動 (Foot-driven locomotion) 接地脚推進力ベクトル & 旋回差動角
     public Vec3 footPropulsion = Vec3.ZERO;
     public int groundedStanceLegCount = 0;
+    public float footDrivenYawDelta = 0.0f; // 左右脚の踏み替えストローク差から算出した旋回角 (度/tick)
     public Vec3 shadowFootPropulsion = Vec3.ZERO; // 後方互換・診断用
     public int shadowGroundedCount = 0;
     private Matrix4f prevRotMat = null;
@@ -644,20 +645,22 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     this.walkPhase -= 1.0f;
                 }
             }
-
-            // 車体旋回
-            float turnSpeed = Mth.lerp(this.adaptiveBlend, 2.5f, 1.8f);
-            float newYaw = this.getYRot() - str * turnSpeed * safetySpeedMultiplier;
-            this.setYRot(newYaw);
-            this.yRotO = newYaw;
         }
 
         // 入力の自然減衰
         this.inputForward *= 0.80f;
         this.inputSteer *= 0.80f;
 
-        // 6脚の各関節位置計算とレイキャスト（常時更新・脚主導推進ベクトル算出）
+        // 6脚の各関節位置計算とレイキャスト（常時更新・脚主導推進ベクトル & 旋回差動角算出）
         updateLegPhysicsAndRaycasts();
+
+        // 【脚主導型旋回 (Foot-Driven Yaw Rotation)】
+        // 車体だけを直接回すのではなく、左右接地脚の踏み替えストローク差から機体を旋回
+        if (moveMagnitude > 0.05f && Math.abs(this.footDrivenYawDelta) > 0.001f && this.groundedStanceLegCount > 0) {
+            float newYaw = this.getYRot() - this.footDrivenYawDelta;
+            this.setYRot(newYaw);
+            this.yRotO = newYaw;
+        }
 
         // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
         applyBodyHeightSuspension();
@@ -1047,10 +1050,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         }
 
         // =========================================================================
-        // 【脚主導移動 Step 1】接地脚からの推進力ベクトル・シャドウ計算 (B_new = P - R * L)
+        // 【脚主導移動 Step 1〜3】接地脚からの推進力ベクトル & 旋回トルク計算 (B_new = P - R * L)
         // =========================================================================
         Vec3 totalPropulsion = Vec3.ZERO;
         int validLegCount = 0;
+        double sumLeftDeltaZ = 0.0;
+        int countLeft = 0;
+        double sumRightDeltaZ = 0.0;
+        int countRight = 0;
         Matrix4f effectivePrevRotMat = this.prevRotMat != null ? this.prevRotMat : rotMat;
 
         for (HexapodLeg leg : legs) {
@@ -1065,6 +1072,16 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 if (legPropulsion.horizontalDistanceSqr() < 0.25 * 0.25) {
                     totalPropulsion = totalPropulsion.add(legPropulsion);
                     validLegCount++;
+
+                    // 左右接地脚の前後ストローク変位を集計 (旋回トルク算出用)
+                    double dz = leg.localTipPos.z - leg.prevLocalTipPos.z;
+                    if (leg.getType().isLeftSide()) {
+                        sumLeftDeltaZ += dz;
+                        countLeft++;
+                    } else {
+                        sumRightDeltaZ += dz;
+                        countRight++;
+                    }
                 }
             }
             leg.prevLocalTipPos = leg.localTipPos;
@@ -1082,6 +1099,18 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             this.groundedStanceLegCount = 0;
             this.shadowFootPropulsion = Vec3.ZERO;
             this.shadowGroundedCount = 0;
+        }
+
+        // 左右接地脚の踏み替えストローク差から機体旋回角 (度) を算出 (Step 3: 脚主導旋回)
+        if (countLeft > 0 || countRight > 0) {
+            double meanLeftZ = countLeft > 0 ? (sumLeftDeltaZ / countLeft) : 0.0;
+            double meanRightZ = countRight > 0 ? (sumRightDeltaZ / countRight) : 0.0;
+            final double TRACK_WIDTH = 1.18; // 実効トレッド幅 (m)
+            // 左旋回: 右脚後方蹴り出し(前進) & 左脚前方蹴り出し(後退) -> meanLeftZ > 0, meanRightZ < 0
+            double yawRad = (meanLeftZ - meanRightZ) / TRACK_WIDTH;
+            this.footDrivenYawDelta = (float) (yawRad * (180.0 / Math.PI));
+        } else {
+            this.footDrivenYawDelta = 0.0f;
         }
         this.prevRotMat = new Matrix4f(rotMat);
 
