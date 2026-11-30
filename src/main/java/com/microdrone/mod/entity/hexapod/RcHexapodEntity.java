@@ -824,11 +824,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double lastGroundY = leg.isGrounded ? (leg.groundHitPos.y - bodyPos.y) : 0.0;
             double dropDepth = Math.max(0.0, -lastGroundY);
             double autoSpreadX = 0.0;
-            if (dropDepth > 0.15) {
+            if (dropDepth > 0.15 && lastGroundY < -0.15) {
                 // 深さに応じて外側へ滑らかに展開 (0.15m差で+0.20m、1.0m差で最大+0.55m外側へ展開)
                 double spreadAmount = Mth.clamp(dropDepth * 0.52, 0.0, 0.55);
                 autoSpreadX = type.isLeftSide() ? -spreadAmount : spreadAmount;
-            } else if (lastGroundY > 0.2) {
+            } else if (lastGroundY >= 0.0) {
                 // 山側(ブロック上面): ブロックの角から外側へ滑り落ちないよう、初期公称スタンスで安定接地
                 autoSpreadX = 0.0;
             }
@@ -954,21 +954,21 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     // 壁面突っ張り接地 (Climbing Bracing: ブロック垂直壁面を押し出して車体を支える)
                     leg.targetUpperPitch = Math.max(pitchAdjust, 8.0f);
                     leg.targetLowerPitch = -15.0f;
-                } else if (dropDepth > 0.15 || residualY < -0.10) {
-                    // 【谷側ワイドスタンス踏ん張り】
-                    // 1. 太もも(Upper)の外側張り出し維持！
-                    //    初期キューブ回転(-45度)から下向きに落とさず、わずかにリフト(+2〜+18度)させることで水平〜斜め35度の力強い張り出しをキープ。
+                } else if (lastGroundY >= 0.0) {
+                    // 【山側ブロック上面接地 (フルブロック / ハーフブロック)】
+                    // 車体より高いブロックの上に乗っている脚は、前後の高低差差分(residualY)に関わらず100%山側として判定。
+                    // 膝を空中に跳ね上げる突っ張り処理を完全に排除し、上面に合わせて膝を適度に曲げて密着接地！
+                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust * 0.45f + 2.0f, -12.0f, 32.0f);
+                    leg.targetLowerPitch = (float) Mth.clamp(-pitchAdjust * 0.40f - 8.0f, -28.0f, 2.0f);
+                } else if (dropDepth > 0.15 && lastGroundY < -0.15) {
+                    // 【谷側ワイドスタンス踏ん張り (草ブロック等の低い地面)】
+                    // 車体より明らかに低い地面にいる脚のみが外側へ力強くハの字突っ張り！
+                    // 1. 太もも(Upper)の外側張り出し維持 (水平〜斜め35度キープ)
                     leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust * 0.15f + 6.0f, 2.0f, 18.0f);
                     // 2. 膝下(Lower)を外側斜め下へピーンと最大65度まで力強く伸ばす！
-                    //    段差の深さ分はLowerを外側へ突っ張らせることで完全に吸収し、太ももから足先へ一直線にハの字展開。
                     leg.targetLowerPitch = (float) Mth.clamp(-residualY * 46.0 + 16.0, 30.0, 65.0);
-                } else if (lastGroundY > 0.2 || residualY > 0.10) {
-                    // 【山側ブロック上面接地】
-                    // Upperを持ち上げ、Lowerは適度に膝を曲げて高さを吸収
-                    leg.targetUpperPitch = (float) Mth.clamp(pitchAdjust + 4.0f, -10.0f, 40.0f);
-                    leg.targetLowerPitch = (float) Mth.clamp(-pitchAdjust * 0.4f, -25.0f, 5.0f);
                 } else {
-                    // 平坦地
+                    // 平坦地 (通常の接地屈伸)
                     leg.targetUpperPitch = Mth.clamp(pitchAdjust, -25.0f, 25.0f);
                     leg.targetLowerPitch = -pitchAdjust * 0.5f;
                 }
