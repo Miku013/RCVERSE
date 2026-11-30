@@ -129,6 +129,45 @@ public class HexapodDebugRenderer {
                 }
             }
         }
+
+        // =========================================================================
+        // 6. 胴体専用・仮想当たり判定 (VirtualBodyCollider) の可視化 (Step 1)
+        // 通常はシアン(水色)、衝突検知時は赤色のワイヤーフレームで中空の胴体当たり判定を描画
+        // =========================================================================
+        com.microdrone.mod.entity.hexapod.VirtualBodyCollider col = hexapod.getBodyCollider();
+        if (col != null) {
+            double centerY = col.getLocalCenter().y + hexapod.bodyYOffset;
+            double hw = col.getWidth() * 0.5;
+            double hh = col.getHeight() * 0.5;
+            double hl = col.getLength() * 0.5;
+            float cr = col.isColliding() ? 1.0f : 0.2f;
+            float cg = col.isColliding() ? 0.2f : 0.9f;
+            float cb = col.isColliding() ? 0.2f : 1.0f;
+            renderBoundingBox(pose, consumer, -hw, centerY - hh, -hl, hw, centerY + hh, hl, cr, cg, cb, 0.95f);
+        }
+    }
+
+    private static void renderBoundingBox(PoseStack.Pose pose, VertexConsumer consumer,
+                                          double minX, double minY, double minZ,
+                                          double maxX, double maxY, double maxZ,
+                                          float r, float g, float b, float a) {
+        // 底面
+        line(pose, consumer, new Vec3(minX, minY, minZ), new Vec3(maxX, minY, minZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, minY, minZ), new Vec3(maxX, minY, maxZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, minY, maxZ), new Vec3(minX, minY, maxZ), r, g, b, a);
+        line(pose, consumer, new Vec3(minX, minY, maxZ), new Vec3(minX, minY, minZ), r, g, b, a);
+
+        // 上面
+        line(pose, consumer, new Vec3(minX, maxY, minZ), new Vec3(maxX, maxY, minZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, maxY, minZ), new Vec3(maxX, maxY, maxZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, maxY, maxZ), new Vec3(minX, maxY, maxZ), r, g, b, a);
+        line(pose, consumer, new Vec3(minX, maxY, maxZ), new Vec3(minX, maxY, minZ), r, g, b, a);
+
+        // 垂直柱
+        line(pose, consumer, new Vec3(minX, minY, minZ), new Vec3(minX, maxY, minZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, minY, minZ), new Vec3(maxX, maxY, minZ), r, g, b, a);
+        line(pose, consumer, new Vec3(maxX, minY, maxZ), new Vec3(maxX, maxY, maxZ), r, g, b, a);
+        line(pose, consumer, new Vec3(minX, minY, maxZ), new Vec3(minX, maxY, maxZ), r, g, b, a);
     }
 
     private static void line(PoseStack.Pose pose, VertexConsumer consumer, Vec3 p1, Vec3 p2, float r, float g, float b, float a) {

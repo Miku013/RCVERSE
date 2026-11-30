@@ -140,6 +140,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
 
+    // 胴体専用・仮想当たり判定 (VirtualBodyCollider: 地面・ブロック衝突制御用)
+    private final VirtualBodyCollider bodyCollider = new VirtualBodyCollider();
+    public VirtualBodyCollider getBodyCollider() { return this.bodyCollider; }
+
     public RcHexapodEntity(EntityType<?> entityType, Level level) {
         super(entityType, level);
         this.blocksBuilding = true;
@@ -665,6 +669,9 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
         applyBodyHeightSuspension();
+
+        // 胴体専用・仮想当たり判定の更新 (車高サスペンションおよび機体姿勢に追従)
+        this.bodyCollider.update(this);
 
         // 【脚主導型歩行 (Foot-Driven Locomotion)】
         // 従来の機体先導方式(fwd * baseSpeed加算)を完全撤廃し、接地脚の蹴り出し反力ベクトルを車速に直結！
