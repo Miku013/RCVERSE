@@ -128,6 +128,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float adaptiveBlend = 0.0f; // 0.0f=TRIPOD, 1.0f=WAVE
     public float targetAdaptiveBlend = 0.0f;
 
+    // 脚主導移動 (Foot-driven locomotion) シャドウ推進力計算用 (Step 1 検証用)
+    public Vec3 shadowFootPropulsion = Vec3.ZERO;
+    public int shadowGroundedCount = 0;
+    private Matrix4f prevRotMat = null;
+
     // 6本の脚インスタンス
     private final HexapodLeg[] legs = new HexapodLeg[6];
 
@@ -701,6 +706,16 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     String.format("%.1f", this.getYRot()), String.format("%.2f", deltaYaw),
                     turnDir,
                     String.format("%.1f", -this.getYRot()));
+
+            if (this.shadowGroundedCount > 0) {
+                double shadowSpd = Math.sqrt(this.shadowFootPropulsion.x * this.shadowFootPropulsion.x + this.shadowFootPropulsion.z * this.shadowFootPropulsion.z);
+                double actualSpd = Math.sqrt(dx * dx + dz * dz);
+                MicroDroneMod.LOGGER.info("[FOOT DRIVE SHADOW] Legs: {}/6 Grounded | ShadowMove: (dx={}, dz={}, spd={}) vs ActualMove: (dx={}, dz={}, spd={}) | Diff={}",
+                        this.shadowGroundedCount,
+                        String.format("%.3f", this.shadowFootPropulsion.x), String.format("%.3f", this.shadowFootPropulsion.z), String.format("%.3f", shadowSpd),
+                        String.format("%.3f", dx), String.format("%.3f", dz), String.format("%.3f", actualSpd),
+                        String.format("%.3f", shadowSpd - actualSpd));
+            }
         }
     }
 
@@ -1027,6 +1042,40 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.raycastEnd = new Vec3(castX, startY - 3.3, castZ);
         }
 
+        // =========================================================================
+        // 【脚主導移動 Step 1】接地脚からの推進力ベクトル・シャドウ計算 (B_new = P - R * L)
+        // =========================================================================
+        Vec3 totalPropulsion = Vec3.ZERO;
+        int validLegCount = 0;
+        Matrix4f effectivePrevRotMat = this.prevRotMat != null ? this.prevRotMat : rotMat;
+
+        for (HexapodLeg leg : legs) {
+            boolean isGroundedStance = (leg.state == LegState.STANCE && leg.isGrounded);
+            if (isGroundedStance && leg.wasGroundedStance && leg.prevLocalTipPos != Vec3.ZERO) {
+                // 接地中は足先が地面上で静止しているため、ローカル足先変位の反力として車体が推進する
+                Vec3 wOld = transformLocalDeltaToWorld(leg.prevLocalTipPos.x, leg.prevLocalTipPos.y, leg.prevLocalTipPos.z, effectivePrevRotMat);
+                Vec3 wNew = transformLocalDeltaToWorld(leg.localTipPos.x, leg.localTipPos.y, leg.localTipPos.z, rotMat);
+                Vec3 legPropulsion = wOld.subtract(wNew);
+
+                // 外れ値フィルタ: 1tickあたりの極端なジャンプ（接地判定切り替えの瞬間等）を除外
+                if (legPropulsion.horizontalDistanceSqr() < 0.25 * 0.25) {
+                    totalPropulsion = totalPropulsion.add(legPropulsion);
+                    validLegCount++;
+                }
+            }
+            leg.prevLocalTipPos = leg.localTipPos;
+            leg.wasGroundedStance = isGroundedStance;
+        }
+
+        if (validLegCount > 0) {
+            this.shadowFootPropulsion = totalPropulsion.scale(1.0 / validLegCount);
+            this.shadowGroundedCount = validLegCount;
+        } else {
+            this.shadowFootPropulsion = Vec3.ZERO;
+            this.shadowGroundedCount = 0;
+        }
+        this.prevRotMat = new Matrix4f(rotMat);
+
         // デバッグモード中、またはテストステップ動作中に1秒ごと(20tick)に診断ログをサーバーコンソールへ出力 (ログ重複防止)
         if (!this.level().isClientSide() && (isDebugMode() || getTestStep() > 0) && this.tickCount % 20 == 0) {
             logLegRaycastDiagnostic(null);
@@ -1037,6 +1086,13 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         Vector3f v = new Vector3f((float) lx, (float) ly, (float) lz);
         rotMat.transformPosition(v);
         return new Vec3(origin.x + v.x, origin.y + v.y, origin.z + v.z);
+    }
+
+    private Vec3 transformLocalDeltaToWorld(double lx, double ly, double lz, Matrix4f rotMat) {
+        if (rotMat == null) return new Vec3(lx, ly, lz);
+        Vector3f v = new Vector3f((float) lx, (float) ly, (float) lz);
+        rotMat.transformPosition(v);
+        return new Vec3(v.x, v.y, v.z);
     }
 
     private Vec3 transformWorldToLocal(Vec3 origin, Vec3 worldPos, Matrix4f rotMat) {

@@ -42,6 +42,10 @@ public class HexapodLeg {
     public Vec3 localLowerPos = Vec3.ZERO;
     public Vec3 localTipPos = Vec3.ZERO;
 
+    // 脚主導移動 (Foot-driven locomotion) 用トラッキング
+    public Vec3 prevLocalTipPos = Vec3.ZERO;
+    public boolean wasGroundedStance = false;
+
     // GeckoLib 3Dモデルボーンから直接取得したリアルタイム座標 (モデル直結同期用)
     public Vec3 boneLocalHipPos = Vec3.ZERO;
     public Vec3 boneLocalUpperPos = Vec3.ZERO;
