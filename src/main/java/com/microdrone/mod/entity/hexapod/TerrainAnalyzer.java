@@ -41,7 +41,8 @@ public class TerrainAnalyzer {
             return TerrainResult.NONE;
         }
 
-        // 1. Hip ➜ 目標足先への空間3D直接レイキャスト (ブロック垂直壁面の衝突検知・壁面突っ張り)
+        // 1. Hip ➜ 目標足先への空間3D直接レイキャスト (ブロック垂直壁面の衝突検知・壁面突っ張り候補)
+        TerrainResult wallContactResult = null;
         if (hipPos != null) {
             ClipContext directCtx = new ClipContext(
                     hipPos,
@@ -63,7 +64,7 @@ public class TerrainAnalyzer {
                     // 仕様書要件: 接地点の法線方向に足先仮想球体オフセットを加えてめり込みを完全防止
                     Vec3 wallAdjustedHit = rawHit.add(wallNormal.scale(FOOT_SPHERE_RADIUS));
 
-                    return new TerrainResult(
+                    wallContactResult = new TerrainResult(
                             true,               // 壁面支持脚として有効
                             wallAdjustedHit,
                             dFace,
@@ -99,7 +100,8 @@ public class TerrainAnalyzer {
 
         BlockHitResult hit = level.clip(context);
         if (hit.getType() != HitResult.Type.BLOCK) {
-            return TerrainResult.NONE; // 穴または虚空
+            // 下方向に地面がない場合で壁面に接触していれば壁面支持を採用
+            return wallContactResult != null ? wallContactResult : TerrainResult.NONE;
         }
 
         Vec3 hitPos = hit.getLocation();
@@ -107,6 +109,12 @@ public class TerrainAnalyzer {
         Direction hitFace = hit.getDirection();
         BlockState state = level.getBlockState(bPos);
         VoxelShape collisionShape = state.getCollisionShape(level, bPos);
+
+        // 下方向に正常な上面接地(Direction.UP)があり、目標足先の直下に足場がある場合は地面接地を最優先
+        // (壁面かすめによる足のブロック側面への誤吸着を完全防止！)
+        if (wallContactResult != null && hitFace != Direction.UP) {
+            return wallContactResult;
+        }
 
         // 3. 傾斜・法線ベクトルの計測 (周囲4方向の高さをサンプリング)
         Vec3 normal = calculateSurfaceNormal(level, entity, hitPos);

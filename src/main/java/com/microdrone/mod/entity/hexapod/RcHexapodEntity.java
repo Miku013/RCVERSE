@@ -721,11 +721,22 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         double currentY = this.getY();
         double diffY = targetBodyY - currentY;
 
-        // 適応型車高サスペンション沈み込み:
-        // 段差乗り上げ時、ヒットボックスの物理Y跳ね上がりに対し、
-        // モデル・脚を全脚接地平均まで下げることで、地面側の足が届かない浮遊を完全解消
-        this.targetBodyYOffset = (float) Mth.clamp(diffY, -0.65, 0.05);
-        this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.25f;
+        // 【適応可変車高サスペンション制御 (Adaptive Variable Body Droop)】
+        // 1. 腹下クリアランスの動的保護:
+        //    沈み込みすぎるとボディがブロック上面・角に接触し密着してしまうため、
+        //    最高接地点(ブロック上面)から最低でも +0.30m 以上の腹下隙間を維持できるよう動的リミットを算出。
+        double clearanceLimit = 0.0;
+        if (pose.maxGroundY() > Double.NEGATIVE_INFINITY) {
+            double distToHighest = (currentY + 0.62) - pose.maxGroundY();
+            clearanceLimit = distToHighest - 0.30;
+            if (clearanceLimit > 0.0) clearanceLimit = 0.0;
+        }
+
+        // 2. 適応可変沈み込み目標値:
+        //    段差乗り上げ時も過度な沈み込みを抑制し(最大でも-0.22m)、クリアランスと地面接地を両立。
+        double maxAllowableDroop = Math.max(-0.22, clearanceLimit);
+        this.targetBodyYOffset = (float) Mth.clamp(diffY * 0.45, maxAllowableDroop, 0.05);
+        this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.20f;
 
         if (Math.abs(diffY) > 0.005 && Math.abs(diffY) < 1.0) {
             double springSpeed = Mth.clamp(diffY * 0.35, -0.20, 0.20);
@@ -884,8 +895,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 isDownhillLeg = lowRoll || lowPitch || isLowGround;
 
                 if (isDownhillLeg) {
-                    // 谷側の脚を外側へ大きく押し出してワイドスタンス化 (突っ張り棒効果)
-                    double pushOutX = type.isLeftSide() ? -0.30 : 0.30;
+                    // 谷側の脚をブロック側面から離れた外側へ大きく押し出してワイドスタンス化 (壁面吸着防止・支持基底拡張)
+                    double pushOutX = type.isLeftSide() ? -0.42 : 0.42;
                     targetTipLocal = targetTipLocal.add(pushOutX, 0, 0);
                 }
             }
@@ -902,7 +913,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 外側への足場展開・ワイドスタンス時のHipYaw外開き適応
             double xSpread = Math.abs(targetTipLocal.x) - Math.abs(restTipLocal.x);
             if (Math.abs(xSpread) > 0.05) {
-                float spreadAngle = (float) (Mth.clamp(xSpread, -0.30, 0.30) * 20.0);
+                float spreadAngle = (float) (Mth.clamp(xSpread, -0.40, 0.40) * 20.0);
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
                     leg.targetHipYaw += (type.isLeftSide() ? spreadAngle : -spreadAngle);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
@@ -911,16 +922,16 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
 
             if (isBracing && isDownhillLeg) {
-                // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張 (ワイドスタンス踏ん張り)
+                // 耐倒時: ハの字角度を外側へさらに拡大して支持多角形を拡張 (ブロックから離れてワイドに踏ん張る)
                 if (type.getPosition() == LegType.LegPosition.FRONT) {
-                    // 前脚: 外側前方へガバッと開く (左前=+22度, 右前=-22度)
-                    leg.targetHipYaw += (type.isLeftSide() ? 22.0f : -22.0f);
+                    // 前脚: 外側前方へガバッと開く (左前=+25度, 右前=-25度)
+                    leg.targetHipYaw += (type.isLeftSide() ? 25.0f : -25.0f);
                 } else if (type.getPosition() == LegType.LegPosition.REAR) {
-                    // 後脚: 外側後方へガバッと開く (左後=-22度, 右後=+22度)
-                    leg.targetHipYaw += (type.isLeftSide() ? -22.0f : 22.0f);
+                    // 後脚: 外側後方へガバッと開く (左後=-25度, 右後=+25度)
+                    leg.targetHipYaw += (type.isLeftSide() ? -25.0f : 25.0f);
                 } else {
-                    // 中脚: 外側真横へ突っ張る
-                    leg.targetHipYaw += (type.isLeftSide() ? 10.0f : -10.0f);
+                    // 中脚: 外側真横へ大きく突っ張る
+                    leg.targetHipYaw += (type.isLeftSide() ? 15.0f : -15.0f);
                 }
             }
 
@@ -947,11 +958,11 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
                 if (isBracing) {
                     if (isDownhillLeg) {
-                        // 谷側: 膝を力強く下へ突っ張って車体を支える
-                        pitchAdjust -= 15.0f;
+                        // 谷側: 斜め外側へ力強く突っ張って車体を支える
+                        pitchAdjust -= 12.0f;
                     } else {
-                        // 山側: 膝を深く曲げて重心を下げる
-                        pitchAdjust += 15.0f;
+                        // 山側: 膝を縮こまらせず、適度に突っ張って機体をブロック角から押し上げる (クリアランス確保・リフトアップ)
+                        pitchAdjust += 4.0f;
                     }
                 }
 
@@ -962,12 +973,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                     leg.targetLowerPitch = -15.0f;
                 } else if (pitchAdjust < 0) {
                     // 地面が低い側 (谷側・足を下へ伸ばして突っ張る):
-                    // Upperが下へ向くのと連動し、Lowerは適度に膝のハの字を残して斜め外側へピーンと突っ張る (真下棒立ち防止)
-                    leg.targetLowerPitch = pitchAdjust * 0.40f;
+                    // Upperが下へ向くのと連動し、Lowerは適度に膝のハの字を残して斜め外側へ力強く突っ張る (真下棒立ち防止)
+                    leg.targetLowerPitch = pitchAdjust * 0.35f;
                 } else {
                     // 地面が高い側 (山側・木材ブロック上):
-                    // Upperが持ち上がり、Lowerが膝を曲げて高さを吸収
-                    leg.targetLowerPitch = -pitchAdjust * 0.75f;
+                    // Upperが持ち上がり、Lowerが膝を適度に曲げて高さを吸収
+                    leg.targetLowerPitch = -pitchAdjust * 0.65f;
                 }
             } else {
                 // 遊脚スイング時の足上げピッチ (段差走破リフト対応・過度な曲がり防止クランプ)

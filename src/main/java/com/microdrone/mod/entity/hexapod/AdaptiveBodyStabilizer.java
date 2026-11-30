@@ -25,15 +25,21 @@ public class AdaptiveBodyStabilizer {
 
     /**
      * 安定化姿勢レコード
+     * rollDeg: ロール傾斜角 (度)
+     * pitchDeg: ピッチ傾斜角 (度)
+     * targetCenterY: 全脚の平均接地Y座標
+     * maxGroundY: 接地脚の中で最も高い接地点Y (腹下クリアランス保護用)
+     * minGroundY: 接地脚の中で最も低い接地点Y
      */
-    public record BodyPose(float rollDeg, float pitchDeg, double targetCenterY) {}
+    public record BodyPose(float rollDeg, float pitchDeg, double targetCenterY, double maxGroundY, double minGroundY) {}
 
     /**
      * 接地脚の接地点高低差から目標車体姿勢（ロール・ピッチ・基準高さ）を算出
      */
     public static BodyPose calculateAdaptivePose(HexapodLeg[] legs, Vec3 bodyPos) {
         if (legs == null || legs.length < 6 || bodyPos == null) {
-            return new BodyPose(0.0f, 0.0f, bodyPos != null ? bodyPos.y : 0.0);
+            double curY = bodyPos != null ? bodyPos.y : 0.0;
+            return new BodyPose(0.0f, 0.0f, curY, curY, curY);
         }
 
         double leftGroundSum = 0;
@@ -49,6 +55,9 @@ public class AdaptiveBodyStabilizer {
         double totalGroundSum = 0;
         int totalCount = 0;
 
+        double maxGroundY = Double.NEGATIVE_INFINITY;
+        double minGroundY = Double.POSITIVE_INFINITY;
+
         for (HexapodLeg leg : legs) {
             if (leg.isGrounded && leg.isReachable) {
                 // 壁面接触脚 (isWallContact) は垂直壁面の途中のため、地面高さの平均計算から除外 (ガタつき防止)
@@ -59,6 +68,9 @@ public class AdaptiveBodyStabilizer {
                 double groundY = leg.groundHitPos.y;
                 totalGroundSum += groundY;
                 totalCount++;
+
+                if (groundY > maxGroundY) maxGroundY = groundY;
+                if (groundY < minGroundY) minGroundY = groundY;
 
                 LegType type = leg.getType();
                 if (type.isLeftSide()) {
@@ -81,7 +93,7 @@ public class AdaptiveBodyStabilizer {
 
         // 接地脚が2本以下の場合は現在の高さを維持
         if (totalCount < 2) {
-            return new BodyPose(0.0f, 0.0f, bodyPos.y);
+            return new BodyPose(0.0f, 0.0f, bodyPos.y, bodyPos.y, bodyPos.y);
         }
 
         double avgCenterY = totalGroundSum / totalCount;
@@ -128,7 +140,7 @@ public class AdaptiveBodyStabilizer {
             pitch = Mth.clamp(pitch, -MAX_TILT_ANGLE, MAX_TILT_ANGLE);
         }
 
-        // 地面の平均高さ (Blockbenchモデルの原点y=0が足元基準のため、avgCenterYで適正地上高に着地)
-        return new BodyPose(roll, pitch, avgCenterY);
+        // 地面の平均高さおよび最高・最低接地点 (腹下クリアランス保証用)
+        return new BodyPose(roll, pitch, avgCenterY, maxGroundY, minGroundY);
     }
 }
