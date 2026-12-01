@@ -55,15 +55,17 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
         // 6本の脚のボーン角度を反映
         // 注意: GeckoLib 4では setRot はモデルの初期回転(initialSnapshot)に加算されるため、
         // 静止時は 0.0f (差分ゼロ) を渡すことで Blockbench の美しい初期ハの字ポーズが100%維持される。
+        float partialTick = animationState.getPartialTick();
         for (LegType type : LegType.values()) {
             HexapodLeg leg = animatable.getLeg(type);
             if (leg == null) continue;
 
-            // 1. Hipボーン (Y軸回転: 初期ハの字ポーズを完全維持し、歩行スイング差分のみを加算)
+            // 1. Hipボーン (Y軸回転: 車体のyRotO→yRot補間と完全同期するようpartialTickで補間)
             GeoBone hipBone = this.getAnimationProcessor().getBone(type.getHipBoneName());
             if (hipBone != null) {
                 float baseRotY = hipBone.getInitialSnapshot().getRotY();
-                float deltaYaw = leg.currentHipYaw * Mth.DEG_TO_RAD;
+                float interpHipYaw = Mth.lerp(partialTick, leg.hipYawO, leg.currentHipYaw);
+                float deltaYaw = interpHipYaw * Mth.DEG_TO_RAD;
                 hipBone.setRotY(baseRotY + deltaYaw);
                 leg.appliedHipBone = hipBone.getName();
             } else {

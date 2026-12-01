@@ -12,6 +12,7 @@ public class HexapodLeg {
 
     // 現在の関節角度 (度)
     public float currentHipYaw = 0.0f;
+    public float hipYawO = 0.0f; // 描画partialTick補間用の前tick股関節角度 (車体yRotOと完全同期)
     public float currentUpperPitch = 0.0f;
     public float currentLowerPitch = 0.0f;
 

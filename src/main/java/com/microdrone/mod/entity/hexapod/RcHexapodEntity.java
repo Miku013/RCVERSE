@@ -644,10 +644,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             if (canAdvance) {
                 // ブレンド比率に応じてTRIPOD(快活・力強いテンポ)とWAVE(低速・高トルク)のテンポを線形補間
-                // その場旋回時はクモのように1歩ずつ踏み換える視認しやすい歩調へ調整
+                // その場旋回時はクモのように1歩ずつ踏み換える視認しやすい歩調へ調整 (ピーク速度カット防止)
                 boolean isPivotTurn = (Math.abs(fwd) <= 0.05f && Math.abs(str) > 0.05f);
-                float tripodRate = isPivotTurn ? 0.075f : 0.115f;
-                float waveRate = isPivotTurn ? 0.060f : 0.075f;
+                float tripodRate = isPivotTurn ? 0.055f : 0.115f;
+                float waveRate = isPivotTurn ? 0.045f : 0.075f;
                 float basePhaseStep = Mth.lerp(this.adaptiveBlend, moveMagnitude * tripodRate, moveMagnitude * waveRate);
                 this.walkPhase += basePhaseStep * safetySpeedMultiplier;
                 if (this.walkPhase >= 1.0f) {
@@ -1076,6 +1076,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             leg.targetModelLowerPitch = leg.targetLowerPitch;
 
             // 滑らかな関節角度の補間 (Lerp & デッドゾーンによる微小振動ゼロ化)
+            // 描画partialTick補間用の前tick角度を保存 (車体のyRotOとフレーム同期して地面スリップを解消)
+            leg.hipYawO = leg.currentHipYaw;
             // 旋回中の接地脚(STANCE)は地面上の足先ズレを防ぐためHipYawの追従遅延を最小化
             float hipLerp = (Math.abs(str) > 0.05f && leg.state == LegState.STANCE && leg.isGrounded) ? 0.85f : 0.35f;
             leg.currentHipYaw = approachAngle(leg.currentHipYaw, leg.targetHipYaw, hipLerp, 0.05f);
@@ -1128,7 +1130,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 // (SWING→STANCE着地直後の1tick目ジャンプを除外し、純粋な地面蹴り出し量のみを抽出)
                 if (leg.wasGroundedStance) {
                     float deltaHipYaw = leg.currentHipYaw - leg.prevHipYaw;
-                    if (Math.abs(deltaHipYaw) < 15.0f) {
+                    if (Math.abs(deltaHipYaw) < 20.0f) {
                         totalStanceHipDelta += deltaHipYaw;
                         validStrokeLegCount++;
                     }
@@ -1170,7 +1172,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // 入力方向と一致する推進成分のみを採用 (逆方向のノイズを遮断)
             if ((str > 0 && rawYawDelta > 0) || (str < 0 && rawYawDelta < 0)) {
-                this.footDrivenYawDelta = Mth.clamp(rawYawDelta, -6.5f, 6.5f);
+                this.footDrivenYawDelta = Mth.clamp(rawYawDelta, -8.5f, 8.5f);
             } else {
                 this.footDrivenYawDelta = 0.0f;
             }
