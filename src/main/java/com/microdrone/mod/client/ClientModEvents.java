@@ -123,6 +123,27 @@ public class ClientModEvents {
     private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
             CarConfigManager.loadConfigs();
+
+            // 多脚ロボット(ヘキサポッド)の胴体・兵装 .geo.json 自動サイズ解析 (保護対策 #4)
+            // 他車種(CarConfigManager)と例外分離し、破損した自作モデルでも安全にフォールバック
+            try {
+                net.minecraft.resources.ResourceLocation hexModelLoc =
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                                com.microdrone.mod.MicroDroneMod.MODID, "geo/rc_hexapod.geo.json");
+                java.util.Optional<net.minecraft.server.packs.resources.Resource> res =
+                        resourceManager.getResource(hexModelLoc);
+                if (res.isPresent()) {
+                    try (java.io.InputStream is = res.get().open()) {
+                        com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.reloadFromStream(
+                                is, "ResourcePack(" + hexModelLoc + ")");
+                    }
+                } else {
+                    com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.loadBuiltinDefault();
+                }
+            } catch (Exception e) {
+                com.microdrone.mod.MicroDroneMod.LOGGER.error("[ClientModEvents] Failed to reload hexapod model bounds, falling back safely: {}", e.getMessage());
+                com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.loadBuiltinDefault();
+            }
         });
     }
 

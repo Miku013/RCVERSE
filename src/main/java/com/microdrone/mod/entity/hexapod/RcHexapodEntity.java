@@ -815,10 +815,23 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             double dForce = -cur.y * 0.45;
             double springSpeed = pSpeed + dForce;
 
-            // 【1. 壁登り・空中スタック防止リミッター】
-            // 胴体が壁に接触している時は、壁をよじ登る動きを物理的に遮断 (最大でも微小な+0.04m/tickに制限)
+            // 【1. 壁登り・空中スタック防止リミッター (保護対策 #1: 1ブロック登坂保護付き)】
+            // 胴体が壁に接触している時は壁登りを物理遮断するが、前方に登破可能な1ブロック段差(<=1.05m)を
+            // 脚が捉えている正常な登坂中は誤発動させない
             if (this.bodyCollider.isColliding()) {
-                springSpeed = Math.min(springSpeed, 0.04);
+                boolean climbingValidStep = false;
+                for (HexapodLeg leg : legs) {
+                    if (leg != null && leg.terrainInfo != null && leg.terrainInfo.hasObstacleAhead()) {
+                        double h = leg.terrainInfo.stepHeight();
+                        if (h > 0.05 && h <= 1.05) {
+                            climbingValidStep = true;
+                            break;
+                        }
+                    }
+                }
+                if (!climbingValidStep) {
+                    springSpeed = Math.min(springSpeed, 0.04);
+                }
             }
 
             // 【2. 脚の幾何学的リーチ上限リミッター (宙吊り防止)】

@@ -131,19 +131,36 @@ public class HexapodDebugRenderer {
         }
 
         // =========================================================================
-        // 6. 胴体専用・仮想当たり判定 (VirtualBodyCollider) の可視化 (Step 1)
-        // 通常はシアン(水色)、衝突検知時は赤色のワイヤーフレームで中空の胴体当たり判定を描画
+        // 6. 胴体・兵装 部位別仮想当たり判定 (VirtualBodyCollider) の可視化 (保護対策 #3)
+        // RcHexapodRenderer 側で既に bodyYOffset 適用済みのため二重加算せず、
+        // 各部位のローカル中心(x, y, z)と実寸サイズをモデルに100%重ねて描画
+        // (body=シアン, weapon_*=オレンジ, 衝突検知中=赤)
         // =========================================================================
         com.microdrone.mod.entity.hexapod.VirtualBodyCollider col = hexapod.getBodyCollider();
         if (col != null) {
-            double centerY = col.getLocalCenter().y + hexapod.bodyYOffset;
-            double hw = col.getWidth() * 0.5;
-            double hh = col.getHeight() * 0.5;
-            double hl = col.getLength() * 0.5;
-            float cr = col.isColliding() ? 1.0f : 0.2f;
-            float cg = col.isColliding() ? 0.2f : 0.9f;
-            float cb = col.isColliding() ? 0.2f : 1.0f;
-            renderBoundingBox(pose, consumer, -hw, centerY - hh, -hl, hw, centerY + hh, hl, cr, cg, cb, 0.95f);
+            for (com.microdrone.mod.entity.hexapod.VirtualBodyCollider.ColliderPart part : col.getParts()) {
+                if (!part.isEnabled()) continue;
+                Vec3 lc = part.getLocalCenter();
+                double hw = part.getWidth() * 0.5;
+                double hh = part.getHeight() * 0.5;
+                double hl = part.getLength() * 0.5;
+
+                float cr, cg, cb;
+                if (part.isColliding() || (!part.isWeapon() && col.isColliding())) {
+                    cr = 1.0f; cg = 0.2f; cb = 0.2f; // 衝突検知中: 赤
+                } else if (part.isWeapon()) {
+                    cr = 1.0f; cg = 0.65f; cb = 0.1f; // 将来の兵装部位: オレンジ
+                } else {
+                    cr = 0.2f; cg = 0.9f; cb = 1.0f; // 胴体メイン: シアン(水色)
+                }
+
+                renderBoundingBox(
+                        pose, consumer,
+                        lc.x - hw, lc.y - hh, lc.z - hl,
+                        lc.x + hw, lc.y + hh, lc.z + hl,
+                        cr, cg, cb, 0.95f
+                );
+            }
         }
     }
 

@@ -1,43 +1,72 @@
 package com.microdrone.mod.entity.hexapod;
 
+import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 多脚ロボット：胴体専用・独自仮想当たり判定 (VirtualBodyCollider)
+ * 多脚ロボット：胴体・兵装 部位別仮想当たり判定 (VirtualBodyCollider)
  * 仕様書『多脚ロボット：胴体専用・独自仮想当たり判定への切り替え実装仕様書』準拠
- * 
- * Minecraft標準の足元AABBによる物理移動衝突を排除し、
- * 中空に浮いた胴体モデルに正確に追従する衝突判定を管理・提供する。
+ *
+ * .geo.json (リソースパック対応) から自動解析された body および weapon_* 部位サイズに
+ * リアルタイム追従し、Minecraft標準の足元AABB衝突をバイパスしてブロック衝突・壁ずりを制御する。
+ * 将来の兵装破壊ギミック時は setPartEnabled("weapon_xxx", false) で部位単位の無効化が可能。
  */
 public class VirtualBodyCollider {
 
-    // 胴体サイズ (ローカル空間: m)
-    public static final double DEFAULT_BODY_WIDTH = 0.54;   // 左右幅 (X)
-    public static final double DEFAULT_BODY_HEIGHT = 0.24;  // 上下高さ (Y)
-    public static final double DEFAULT_BODY_LENGTH = 0.68;  // 前後長 (Z)
-    public static final double DEFAULT_LOCAL_Y_CENTER = 0.32; // 足元基準の胴体中心高さ (Y)
+    /**
+     * 1部位分のランタイム仮想コライダー（胴体または独立兵装）
+     */
+    public static class ColliderPart {
+        private final HexapodModelBoundsLoader.PartBounds bounds;
+        private boolean enabled = true;
+        private boolean colliding = false;
+        private Vec3 worldCenter = Vec3.ZERO;
+        private AABB worldAABB = new AABB(0, 0, 0, 0, 0, 0);
 
-    private final double width;
-    private final double height;
-    private final double length;
-    private final Vec3 localCenter;
+        public ColliderPart(HexapodModelBoundsLoader.PartBounds bounds) {
+            this.bounds = bounds;
+        }
 
-    // 現在の状態
+        public String getPartName() { return bounds.partName(); }
+        public boolean isWeapon() { return bounds.isWeapon(); }
+        public double getWidth() { return bounds.width(); }
+        public double getHeight() { return bounds.height(); }
+        public double getLength() { return bounds.length(); }
+        public Vec3 getLocalCenter() { return bounds.localCenter(); }
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isColliding() { return colliding; }
+        public void setColliding(boolean colliding) { this.colliding = colliding; }
+        public Vec3 getWorldCenter() { return worldCenter; }
+        public AABB getWorldAABB() { return worldAABB; }
+    }
+
+    private final List<ColliderPart> parts = new ArrayList<>();
+    private final Map<String, Boolean> disabledParts = new HashMap<>();
+    private long loadedBoundsVersion = -1L;
+
+    // 現在の状態 (後方互換用: メインbody基準)
     private Vec3 currentWorldPos = Vec3.ZERO;
     private Vec3 prevWorldPos = Vec3.ZERO;
     private float yaw = 0.0f;
     private float pitch = 0.0f;
     private float roll = 0.0f;
+    private double entityFootY = 0.0;
 
-    // ワールド空間におけるAABB (ブロードフェーズ衝突検出用)
+    // 全有効部位を包む統合ワールドAABB
     private AABB worldAABB = new AABB(0, 0, 0, 0, 0, 0);
 
     // 移動予定情報
@@ -46,98 +75,115 @@ public class VirtualBodyCollider {
     private boolean isColliding = false;
 
     public VirtualBodyCollider() {
-        this(DEFAULT_BODY_WIDTH, DEFAULT_BODY_HEIGHT, DEFAULT_BODY_LENGTH, new Vec3(0, DEFAULT_LOCAL_Y_CENTER, 0));
-    }
-
-    public VirtualBodyCollider(double width, double height, double length, Vec3 localCenter) {
-        this.width = width;
-        this.height = height;
-        this.length = length;
-        this.localCenter = localCenter;
+        syncFromModelBounds();
     }
 
     /**
-     * 機体の最新位置・姿勢（車高サスペンションオフセットを含む）に基づいて仮想コライダーを更新
+     * HexapodModelBoundsLoader の最新解析結果と同期 (リソースパック変更・F3+Tリロードに自動追従)
+     */
+    private void syncFromModelBounds() {
+        long currentVersion = HexapodModelBoundsLoader.getVersion();
+        if (this.loadedBoundsVersion == currentVersion && !this.parts.isEmpty()) {
+            return;
+        }
+        List<HexapodModelBoundsLoader.PartBounds> latest = HexapodModelBoundsLoader.getParts();
+        this.parts.clear();
+        for (HexapodModelBoundsLoader.PartBounds pb : latest) {
+            ColliderPart part = new ColliderPart(pb);
+            if (Boolean.FALSE.equals(this.disabledParts.get(pb.partName()))) {
+                part.setEnabled(false);
+            }
+            this.parts.add(part);
+        }
+        this.loadedBoundsVersion = HexapodModelBoundsLoader.getVersion();
+    }
+
+    /**
+     * 将来の兵装破壊ギミック用: 指定部位の当たり判定を個別に有効/無効化
+     */
+    public void setPartEnabled(String partName, boolean enabled) {
+        if (enabled) {
+            this.disabledParts.remove(partName);
+        } else {
+            this.disabledParts.put(partName, Boolean.FALSE);
+        }
+        for (ColliderPart part : this.parts) {
+            if (part.getPartName().equalsIgnoreCase(partName)) {
+                part.setEnabled(enabled);
+            }
+        }
+    }
+
+    /**
+     * 機体の最新位置・姿勢（車高サスペンションオフセットを含む）に基づいて全部位の仮想コライダーを更新
      */
     public void update(RcHexapodEntity hexapod) {
+        syncFromModelBounds();
+
         this.prevWorldPos = this.currentWorldPos;
         this.yaw = hexapod.getYRot();
         this.pitch = hexapod.bodyPitch;
         this.roll = hexapod.bodyRoll;
 
-        // 車体位置 ＋ サスペンション動的沈み込み/持ち上がり (bodyYOffset)
         Vec3 bodyPos = hexapod.position();
-        double effectiveCenterY = bodyPos.y + this.localCenter.y + hexapod.bodyYOffset;
-        this.currentWorldPos = new Vec3(bodyPos.x, effectiveCenterY, bodyPos.z);
+        this.entityFootY = bodyPos.y;
 
-        // 機体のYaw/Pitch/Rollを考慮した外接ワールドAABBを算出
-        updateWorldAABB();
-    }
+        // モデル描画と100%同一の回転行列 (180度正面合わせ) で各部位のローカル中心をワールド空間へ変換
+        Matrix4f rotMat = new Matrix4f().rotate(Axis.YP.rotationDegrees(180.0F - this.yaw));
 
-    /**
-     * 機体の回転を考慮した外接AABBの算出
-     */
-    private void updateWorldAABB() {
-        double halfW = this.width * 0.5;
-        double halfH = this.height * 0.5;
-        double halfL = this.length * 0.5;
-
-        // Yaw回転による水平サイズの展開
         float yawRad = this.yaw * Mth.DEG_TO_RAD;
         double cosYaw = Math.abs(Math.cos(yawRad));
         double sinYaw = Math.abs(Math.sin(yawRad));
-
-        double spanX = halfW * cosYaw + halfL * sinYaw;
-        double spanZ = halfW * sinYaw + halfL * cosYaw;
-
-        // ピッチ・ロールによる高さ・幅の微小展開
         float pitchRad = this.pitch * Mth.DEG_TO_RAD;
-        double spanY = halfH + Math.abs(Math.sin(pitchRad)) * halfL * 0.5;
+        float rollRad = this.roll * Mth.DEG_TO_RAD;
 
-        this.worldAABB = new AABB(
-                this.currentWorldPos.x - spanX,
-                this.currentWorldPos.y - spanY,
-                this.currentWorldPos.z - spanZ,
-                this.currentWorldPos.x + spanX,
-                this.currentWorldPos.y + spanY,
-                this.currentWorldPos.z + spanZ
-        );
+        AABB unionBox = null;
+        Vector3f localVec = new Vector3f();
+
+        for (ColliderPart part : this.parts) {
+            Vec3 lc = part.getLocalCenter();
+            localVec.set((float) lc.x, (float) (lc.y + hexapod.bodyYOffset), (float) lc.z);
+            rotMat.transformPosition(localVec);
+
+            Vec3 wCenter = new Vec3(bodyPos.x + localVec.x, bodyPos.y + localVec.y, bodyPos.z + localVec.z);
+            part.worldCenter = wCenter;
+
+            double halfW = part.getWidth() * 0.5;
+            double halfH = part.getHeight() * 0.5;
+            double halfL = part.getLength() * 0.5;
+
+            double spanX = halfW * cosYaw + halfL * sinYaw;
+            double spanZ = halfW * sinYaw + halfL * cosYaw;
+            double spanY = halfH + Math.abs(Math.sin(pitchRad)) * halfL * 0.35 + Math.abs(Math.sin(rollRad)) * halfW * 0.35;
+
+            part.worldAABB = new AABB(
+                    wCenter.x - spanX, wCenter.y - spanY, wCenter.z - spanZ,
+                    wCenter.x + spanX, wCenter.y + spanY, wCenter.z + spanZ
+            );
+
+            if (!part.isWeapon()) {
+                this.currentWorldPos = wCenter;
+            }
+            if (part.isEnabled()) {
+                unionBox = (unionBox == null) ? part.worldAABB : unionBox.minmax(part.worldAABB);
+            }
+        }
+
+        if (unionBox != null) {
+            this.worldAABB = unionBox;
+        }
     }
-
-    // ゲッター群
-    public double getWidth() { return width; }
-    public double getHeight() { return height; }
-    public double getLength() { return length; }
-    public Vec3 getLocalCenter() { return localCenter; }
-    public Vec3 getCurrentWorldPos() { return currentWorldPos; }
-    public Vec3 getPrevWorldPos() { return prevWorldPos; }
-    public AABB getWorldAABB() { return worldAABB; }
-    public float getYaw() { return yaw; }
-    public float getPitch() { return pitch; }
-    public float getRoll() { return roll; }
-
-    public void setIntendedMove(Vec3 move) { this.intendedMove = move; }
-    public Vec3 getIntendedMove() { return intendedMove; }
-
-    public void setLastCorrectedMove(Vec3 move) { this.lastCorrectedMove = move; }
-    public Vec3 getLastCorrectedMove() { return lastCorrectedMove; }
-
-    public void setColliding(boolean colliding) { this.isColliding = colliding; }
-    public boolean isColliding() { return isColliding; }
 
     /**
      * 【仕様書 第4項・第5項 準拠】
-     * 胴体仮想コライダーと周囲ブロックのVoxelShape衝突を検査し、
-     * 安全に進める確定移動量 (壁ずり・スライド移動) を算出
-     * 
-     * @param level ワールド
-     * @param entity ヘキサポッドエンティティ
-     * @param movement 移動予定ベクトル (脚主導推進ベクトル)
-     * @return 衝突補正後の確定移動量ベクトル
+     * 全有効部位の仮想コライダーと周囲ブロックのVoxelShape衝突を検査し、
+     * 安全に進める確定移動量 (壁ずり・スライド移動) を算出。
+     * 高速自由落下時は足元基準の床ストッパーも併用し、脚の地面めり込みを防止する。
      */
     public Vec3 collideAndSlide(Level level, Entity entity, Vec3 movement) {
         if (movement.lengthSqr() < 1e-6) {
             this.isColliding = false;
+            for (ColliderPart part : this.parts) part.setColliding(false);
             this.intendedMove = Vec3.ZERO;
             this.lastCorrectedMove = Vec3.ZERO;
             return movement;
@@ -145,9 +191,33 @@ public class VirtualBodyCollider {
 
         this.intendedMove = movement;
 
+        // 有効な部位ボックス一覧を取得
+        List<ColliderPart> activeParts = new ArrayList<>();
+        for (ColliderPart part : this.parts) {
+            part.setColliding(false);
+            if (part.isEnabled()) {
+                activeParts.add(part);
+            }
+        }
+        if (activeParts.isEmpty()) {
+            this.isColliding = false;
+            this.lastCorrectedMove = movement;
+            return movement;
+        }
+
+        // 自由落下時の足元床ストッパー用ボックス (保護対策 #2: 実寸body底面が+0.62mと高いため、
+        // 高速落下時に脚が地面へ62cmめり込んで腹打ちするのを防ぐ)
+        AABB footFloorBox = null;
+        if (movement.y < -0.02) {
+            footFloorBox = new AABB(
+                    entity.getX() - 0.30, this.entityFootY, entity.getZ() - 0.30,
+                    entity.getX() + 0.30, this.entityFootY + 0.15, entity.getZ() + 0.30
+            );
+        }
+
         // スイープ範囲のAABB
-        AABB box = this.worldAABB;
-        AABB sweptBox = box.expandTowards(movement.x, movement.y, movement.z).inflate(0.08);
+        AABB searchBase = (footFloorBox != null) ? this.worldAABB.minmax(footFloorBox) : this.worldAABB;
+        AABB sweptBox = searchBase.expandTowards(movement.x, movement.y, movement.z).inflate(0.08);
 
         // 周囲のブロックの衝突形状 (VoxelShape) を収集 (ハーフブロック・階段等も100%取得)
         Iterable<VoxelShape> blockCollisions = level.getBlockCollisions(entity, sweptBox);
@@ -168,57 +238,91 @@ public class VirtualBodyCollider {
         double dy = movement.y;
         double dz = movement.z;
 
-        // 1. Y軸のスイープ衝突検査 (天井・床面)
+        // 1. Y軸のスイープ衝突検査 (天井・床面 + 落下時の足元床ストッパー)
         if (Math.abs(dy) > 1e-5) {
-            for (AABB blockBox : collisionBoxes) {
-                if (box.maxX > blockBox.minX && box.minX < blockBox.maxX &&
-                    box.maxZ > blockBox.minZ && box.minZ < blockBox.maxZ) {
-                    if (dy > 0 && box.maxY <= blockBox.minY) {
-                        double dist = blockBox.minY - box.maxY;
-                        if (dist < dy) dy = dist;
-                    } else if (dy < 0 && box.minY >= blockBox.maxY) {
-                        double dist = blockBox.maxY - box.minY;
-                        if (dist > dy) dy = dist;
+            for (ColliderPart part : activeParts) {
+                AABB box = part.worldAABB;
+                double partDy = dy;
+                for (AABB blockBox : collisionBoxes) {
+                    if (box.maxX > blockBox.minX && box.minX < blockBox.maxX &&
+                        box.maxZ > blockBox.minZ && box.minZ < blockBox.maxZ) {
+                        if (partDy > 0 && box.maxY <= blockBox.minY) {
+                            double dist = blockBox.minY - box.maxY;
+                            if (dist < partDy) partDy = dist;
+                        } else if (partDy < 0 && box.minY >= blockBox.maxY) {
+                            double dist = blockBox.maxY - box.minY;
+                            if (dist > partDy) partDy = dist;
+                        }
+                    }
+                }
+                if (Math.abs(partDy - dy) > 1e-4) {
+                    part.setColliding(true);
+                    dy = partDy;
+                }
+            }
+
+            // 落下中の足元床ストッパー判定 (地面に足がついた位置でめり込み停止)
+            if (footFloorBox != null && dy < 0) {
+                for (AABB blockBox : collisionBoxes) {
+                    if (footFloorBox.maxX > blockBox.minX && footFloorBox.minX < blockBox.maxX &&
+                        footFloorBox.maxZ > blockBox.minZ && footFloorBox.minZ < blockBox.maxZ) {
+                        if (footFloorBox.minY >= blockBox.maxY - 0.05) {
+                            double dist = blockBox.maxY - footFloorBox.minY;
+                            if (dist > dy) dy = Math.min(0.0, dist);
+                        }
                     }
                 }
             }
         }
-        box = box.move(0, dy, 0);
 
         // 2. X軸のスイープ衝突検査 (左右壁面: 壁に当たってもZ方向はそのまま進む壁ずりスライド)
         if (Math.abs(dx) > 1e-5) {
-            for (AABB blockBox : collisionBoxes) {
-                if (box.maxY > blockBox.minY && box.minY < blockBox.maxY &&
-                    box.maxZ > blockBox.minZ && box.minZ < blockBox.maxZ) {
-                    if (dx > 0 && box.maxX <= blockBox.minX) {
-                        double dist = blockBox.minX - box.maxX;
-                        if (dist < dx) dx = dist;
-                    } else if (dx < 0 && box.minX >= blockBox.maxX) {
-                        double dist = blockBox.maxX - box.minX;
-                        if (dist > dx) dx = dist;
+            for (ColliderPart part : activeParts) {
+                AABB box = part.worldAABB.move(0, dy, 0);
+                double partDx = dx;
+                for (AABB blockBox : collisionBoxes) {
+                    if (box.maxY > blockBox.minY && box.minY < blockBox.maxY &&
+                        box.maxZ > blockBox.minZ && box.minZ < blockBox.maxZ) {
+                        if (partDx > 0 && box.maxX <= blockBox.minX) {
+                            double dist = blockBox.minX - box.maxX;
+                            if (dist < partDx) partDx = dist;
+                        } else if (partDx < 0 && box.minX >= blockBox.maxX) {
+                            double dist = blockBox.maxX - box.minX;
+                            if (dist > partDx) partDx = dist;
+                        }
                     }
+                }
+                if (Math.abs(partDx - dx) > 1e-4) {
+                    part.setColliding(true);
+                    dx = partDx;
                 }
             }
         }
-        box = box.move(dx, 0, 0);
 
         // 3. Z軸のスイープ衝突検査 (前後壁面: 壁に当たってもX方向はそのまま進む壁ずりスライド)
         if (Math.abs(dz) > 1e-5) {
-            for (AABB blockBox : collisionBoxes) {
-                if (box.maxX > blockBox.minX && box.minX < blockBox.maxX &&
-                    box.maxY > blockBox.minY && box.minY < blockBox.maxY) {
-                    if (dz > 0 && box.maxZ <= blockBox.minZ) {
-                        double dist = blockBox.minZ - box.maxZ;
-                        if (dist < dz) dz = dist;
-                    } else if (dz < 0 && box.minZ >= blockBox.maxZ) {
-                        double dist = blockBox.maxZ - box.minZ;
-                        if (dist > dz) dz = dist;
+            for (ColliderPart part : activeParts) {
+                AABB box = part.worldAABB.move(dx, dy, 0);
+                double partDz = dz;
+                for (AABB blockBox : collisionBoxes) {
+                    if (box.maxX > blockBox.minX && box.minX < blockBox.maxX &&
+                        box.maxY > blockBox.minY && box.minY < blockBox.maxY) {
+                        if (partDz > 0 && box.maxZ <= blockBox.minZ) {
+                            double dist = blockBox.minZ - box.maxZ;
+                            if (dist < partDz) partDz = dist;
+                        } else if (partDz < 0 && box.minZ >= blockBox.maxZ) {
+                            double dist = blockBox.maxZ - box.minZ;
+                            if (dist > partDz) partDz = dist;
+                        }
                     }
+                }
+                if (Math.abs(partDz - dz) > 1e-4) {
+                    part.setColliding(true);
+                    dz = partDz;
                 }
             }
         }
 
-        // 衝突が発生したか（予定移動量から削られたか）
         boolean collidedX = Math.abs(dx - movement.x) > 1e-4;
         boolean collidedY = Math.abs(dy - movement.y) > 1e-4;
         boolean collidedZ = Math.abs(dz - movement.z) > 1e-4;
@@ -228,4 +332,34 @@ public class VirtualBodyCollider {
         this.lastCorrectedMove = corrected;
         return corrected;
     }
+
+    // ゲッター群
+    public List<ColliderPart> getParts() { return Collections.unmodifiableList(parts); }
+
+    private ColliderPart getMainBodyPart() {
+        for (ColliderPart p : parts) {
+            if (!p.isWeapon()) return p;
+        }
+        return parts.isEmpty() ? null : parts.get(0);
+    }
+
+    public double getWidth() { ColliderPart b = getMainBodyPart(); return b != null ? b.getWidth() : 1.00; }
+    public double getHeight() { ColliderPart b = getMainBodyPart(); return b != null ? b.getHeight() : 0.1375; }
+    public double getLength() { ColliderPart b = getMainBodyPart(); return b != null ? b.getLength() : 1.125; }
+    public Vec3 getLocalCenter() { ColliderPart b = getMainBodyPart(); return b != null ? b.getLocalCenter() : new Vec3(0, 0.6875, -0.0625); }
+    public Vec3 getCurrentWorldPos() { return currentWorldPos; }
+    public Vec3 getPrevWorldPos() { return prevWorldPos; }
+    public AABB getWorldAABB() { return worldAABB; }
+    public float getYaw() { return yaw; }
+    public float getPitch() { return pitch; }
+    public float getRoll() { return roll; }
+
+    public void setIntendedMove(Vec3 move) { this.intendedMove = move; }
+    public Vec3 getIntendedMove() { return intendedMove; }
+
+    public void setLastCorrectedMove(Vec3 move) { this.lastCorrectedMove = move; }
+    public Vec3 getLastCorrectedMove() { return lastCorrectedMove; }
+
+    public void setColliding(boolean colliding) { this.isColliding = colliding; }
+    public boolean isColliding() { return isColliding; }
 }
