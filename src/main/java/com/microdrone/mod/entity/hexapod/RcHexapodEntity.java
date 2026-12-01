@@ -644,10 +644,10 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             if (canAdvance) {
                 // ブレンド比率に応じてTRIPOD(快活・力強いテンポ)とWAVE(低速・高トルク)のテンポを線形補間
-                // その場旋回時はクモのように1歩ずつ踏み換える視認しやすい歩調へ調整 (ピーク速度カット防止)
+                // 実ストローク駆動の前後進速度に合わせて歩行テンポを重厚かつ自然な歩調へ調整 (その場旋回は維持)
                 boolean isPivotTurn = (Math.abs(fwd) <= 0.05f && Math.abs(str) > 0.05f);
-                float tripodRate = isPivotTurn ? 0.055f : 0.115f;
-                float waveRate = isPivotTurn ? 0.045f : 0.075f;
+                float tripodRate = isPivotTurn ? 0.055f : 0.085f;
+                float waveRate = isPivotTurn ? 0.045f : 0.065f;
                 float basePhaseStep = Mth.lerp(this.adaptiveBlend, moveMagnitude * tripodRate, moveMagnitude * waveRate);
                 this.walkPhase += basePhaseStep * safetySpeedMultiplier;
                 if (this.walkPhase >= 1.0f) {
@@ -656,12 +656,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             }
         }
 
-        // 入力の自然減衰
+        // 6脚の各関節位置計算とレイキャスト（未減衰の最新入力でサーバー・クライアントを完全一致させて算出）
+        updateLegPhysicsAndRaycasts();
+
+        // 入力の自然減衰 (脚計算の後に実行し、サーバー側での0.8倍二重減衰を防止)
         this.inputForward *= 0.80f;
         this.inputSteer *= 0.80f;
-
-        // 6脚の各関節位置計算とレイキャスト（常時更新・脚主導推進ベクトル & 旋回差動角算出）
-        updateLegPhysicsAndRaycasts();
 
         // 【脚主導型旋回 (Foot-Driven Yaw Rotation)】
         // 車体だけを直接回すのではなく、左右接地脚の踏み替えストローク差から機体を旋回
@@ -1078,8 +1078,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             // 滑らかな関節角度の補間 (Lerp & デッドゾーンによる微小振動ゼロ化)
             // 描画partialTick補間用の前tick角度を保存 (車体のyRotOとフレーム同期して地面スリップを解消)
             leg.hipYawO = leg.currentHipYaw;
-            // 旋回中の接地脚(STANCE)は地面上の足先ズレを防ぐためHipYawの追従遅延を最小化
-            float hipLerp = (Math.abs(str) > 0.05f && leg.state == LegState.STANCE && leg.isGrounded) ? 0.85f : 0.35f;
+            // 移動中の接地脚(STANCE)は地面上の足先ズレを防ぐためHipYawの追従遅延を最小化
+            float hipLerp = (isMoving && leg.state == LegState.STANCE && leg.isGrounded) ? 0.85f : 0.35f;
             leg.currentHipYaw = approachAngle(leg.currentHipYaw, leg.targetHipYaw, hipLerp, 0.05f);
             leg.currentUpperPitch = approachAngle(leg.currentUpperPitch, leg.targetUpperPitch, 0.35f, 0.05f);
             leg.currentLowerPitch = approachAngle(leg.currentLowerPitch, leg.targetLowerPitch, 0.35f, 0.05f);
@@ -1153,20 +1153,36 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         float expectedStanceCount = Mth.lerp(this.adaptiveBlend, 3.0f, 5.0f);
         float supportRatio = Math.min(1.0f, (float) groundedCount / expectedStanceCount);
 
-        // 1. 前進・後退の物理推進力: 左右脚の平均駆動ストロークに完全同期 (移動旋回時の内脚引きずり解消)
-        if (Math.abs(fwd) > 0.05f && groundedCount > 0) {
-            float basePhaseStep = Mth.lerp(this.adaptiveBlend, Math.max(Math.abs(fwd), Math.abs(str)) * 0.115f, Math.max(Math.abs(fwd), Math.abs(str)) * 0.075f);
-            double strideSpeed = (HexapodGait.DEFAULT_STEP_LENGTH / 0.5) * basePhaseStep;
-            double driveLeft = Mth.clamp(fwd - (str * 0.8), -1.0, 1.0);
-            double driveRight = Mth.clamp(fwd + (str * 0.8), -1.0, 1.0);
-            double effectiveFwd = (driveLeft + driveRight) * 0.5;
-            double speed = effectiveFwd * strideSpeed * this.safetySpeedMultiplier * supportRatio;
+        // 1. 実ストローク駆動型 前進・後退推進力 (Actual Hip-Stroke Driven Forward Propulsion):
+        // 左脚平均と右脚平均の差/2をとることで、旋回成分(左右同符号)を相殺し純粋な前後進成分のみを抽出
+        // 3Dモデルの脚実寸長 (L_leg ≈ 0.72m) から地面を蹴った実距離を算出し、S字旋回半径を100%幾何学一致させる
+        if (Math.abs(fwd) > 0.05f && (leftValidCount > 0 || rightValidCount > 0)) {
+            float effectiveFwdHipDelta;
+            if (leftValidCount > 0 && rightValidCount > 0) {
+                float avgLeft = leftHipDeltaSum / leftValidCount;
+                float avgRight = rightHipDeltaSum / rightValidCount;
+                effectiveFwdHipDelta = (avgLeft - avgRight) * 0.5f;
+            } else {
+                effectiveFwdHipDelta = (leftValidCount > 0)
+                        ? (leftHipDeltaSum / leftValidCount)
+                        : -(rightHipDeltaSum / rightValidCount);
+            }
 
-            float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
-            double mx = -Math.sin(yawRad) * speed;
-            double mz = Math.cos(yawRad) * speed;
-            this.footPropulsion = new Vec3(mx, 0.0, mz);
-            this.shadowFootPropulsion = this.footPropulsion;
+            final double EFFECTIVE_LEG_LENGTH = 0.72; // 3Dモデル実寸脚長 (Hip〜Tip: 中脚0.69m, 前後脚0.77mの平均)
+            double rawSpeed = (effectiveFwdHipDelta * Mth.DEG_TO_RAD) * EFFECTIVE_LEG_LENGTH * supportRatio;
+
+            // 入力方向と一致する推進成分のみを採用 (切り替わりノイズによる逆走を遮断)
+            if ((fwd > 0 && rawSpeed > 0) || (fwd < 0 && rawSpeed < 0)) {
+                double speed = Mth.clamp(rawSpeed, -0.25, 0.25);
+                float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
+                double mx = -Math.sin(yawRad) * speed;
+                double mz = Math.cos(yawRad) * speed;
+                this.footPropulsion = new Vec3(mx, 0.0, mz);
+                this.shadowFootPropulsion = this.footPropulsion;
+            } else {
+                this.footPropulsion = Vec3.ZERO;
+                this.shadowFootPropulsion = Vec3.ZERO;
+            }
         } else {
             this.footPropulsion = Vec3.ZERO;
             this.shadowFootPropulsion = Vec3.ZERO;
