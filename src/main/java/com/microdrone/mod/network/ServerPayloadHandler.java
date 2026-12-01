@@ -122,6 +122,7 @@ public class ServerPayloadHandler {
                         } else {
                             hexapod.inputForward = payload.forward();
                             hexapod.inputSteer = payload.strafe();
+                            hexapod.inputJump = payload.vertical() > 0.5f;
                         }
                     }
                 } else if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity hexapod) {
@@ -131,6 +132,7 @@ public class ServerPayloadHandler {
                         } else {
                             hexapod.inputForward = payload.forward();
                             hexapod.inputSteer = payload.strafe();
+                            hexapod.inputJump = payload.vertical() > 0.5f;
                         }
                     }
                 }

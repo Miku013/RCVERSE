@@ -56,6 +56,7 @@ public class RcHexapodClientController implements RcVehicleClientController {
         // クライアント側ローカルの即時反映
         hexapod.inputForward = input.forward();
         hexapod.inputSteer = input.strafe();
+        hexapod.inputJump = input.vertical() > 0.5f;
 
         float mouseYaw = player.getYRot();
         float mousePitch = player.getXRot();

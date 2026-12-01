@@ -103,11 +103,25 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_WALK_PHASE =
             SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_JUMP_PHASE =
+            SynchedEntityData.defineId(RcHexapodEntity.class, EntityDataSerializers.INT);
+
+    // 平地専用・前方ジャンプ状態定数 (ハエトリグモ風・しゃがみ込み溜め付き跳躍)
+    public static final int JUMP_NONE = 0;
+    public static final int JUMP_CROUCH = 1;
+    public static final int JUMP_AIRBORNE = 2;
+    public static final int JUMP_LANDING = 3;
 
     // プロポ入力値 (-1.0 〜 +1.0)
     public float inputForward = 0.0f;
     public float inputSteer = 0.0f;
+    public boolean inputJump = false;
     public float walkPhase = 0.0f;
+
+    // ジャンプ制御タイマー (サーバー側権威)
+    private int jumpTimer = 0;
+    private int jumpAirTicks = 0;
+    private int jumpCooldown = 0;
 
     // 車体姿勢安定化 (第6段階: AdaptiveBodyStabilizer)
     public float bodyRoll = 0.0f;
@@ -180,6 +194,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         builder.define(DATA_INPUT_FORWARD, 0.0f);
         builder.define(DATA_INPUT_STEER, 0.0f);
         builder.define(DATA_WALK_PHASE, 0.0f);
+        builder.define(DATA_JUMP_PHASE, JUMP_NONE);
         builder.define(DATA_HAS_BATTERY, false);
         builder.define(DATA_BATTERY_REMAINING, 0);
         builder.define(DATA_BATTERY_MAX, 0);
@@ -663,29 +678,61 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         this.inputForward *= 0.80f;
         this.inputSteer *= 0.80f;
 
-        // 【脚主導型旋回 (Foot-Driven Yaw Rotation)】
-        // 車体だけを直接回すのではなく、左右接地脚の踏み替えストローク差から機体を旋回
-        // (yRotOは上書きせず、Minecraft標準のフレーム間PartialTick補間を完全維持して滑らかに描画)
-        if (moveMagnitude > 0.05f && Math.abs(this.footDrivenYawDelta) > 0.001f && this.groundedStanceLegCount > 0) {
-            float newYaw = this.getYRot() - this.footDrivenYawDelta;
-            this.setYRot(newYaw);
+        // 【平地専用・前方ジャンプ状態機械 (しゃがみ込み溜め → 大跳躍 → 着地吸収)】
+        if (!this.level().isClientSide()) {
+            updateJumpStateMachine();
         }
+        this.inputJump = false;
+        int jumpPhase = getJumpPhase();
 
-        // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
-        applyBodyHeightSuspension();
+        if (jumpPhase == JUMP_NONE) {
+            // 【脚主導型旋回 (Foot-Driven Yaw Rotation)】
+            // 車体だけを直接回すのではなく、左右接地脚の踏み替えストローク差から機体を旋回
+            // (yRotOは上書きせず、Minecraft標準のフレーム間PartialTick補間を完全維持して滑らかに描画)
+            if (moveMagnitude > 0.05f && Math.abs(this.footDrivenYawDelta) > 0.001f && this.groundedStanceLegCount > 0) {
+                float newYaw = this.getYRot() - this.footDrivenYawDelta;
+                this.setYRot(newYaw);
+            }
 
-        // 胴体専用・仮想当たり判定の更新 (車高サスペンションおよび機体姿勢に追従)
-        this.bodyCollider.update(this);
+            // 地形接地適応および車体高さサスペンション制御 (停止時・移動時を問わず常時作動し、車体が地面に沈むのを防止)
+            applyBodyHeightSuspension();
 
-        // 【脚主導型歩行 (Foot-Driven Locomotion)】
-        // 従来の機体先導方式(fwd * baseSpeed加算)を完全撤廃し、接地脚の蹴り出し反力ベクトルを車速に直結！
-        if (moveMagnitude > 0.05f && this.footPropulsion != Vec3.ZERO && this.groundedStanceLegCount > 0) {
-            Vec3 curMove = this.getDeltaMovement();
-            this.setDeltaMovement(this.footPropulsion.x, curMove.y, this.footPropulsion.z);
-        } else if (moveMagnitude <= 0.05f) {
-            // 停止時: 水平慣性移動を直ちにゼロにしてフットスライドを完全に停止
-            Vec3 curMove = this.getDeltaMovement();
-            this.setDeltaMovement(0.0, curMove.y, 0.0);
+            // 胴体専用・仮想当たり判定の更新 (車高サスペンションおよび機体姿勢に追従)
+            this.bodyCollider.update(this);
+
+            // 【脚主導型歩行 (Foot-Driven Locomotion)】
+            // 従来の機体先導方式(fwd * baseSpeed加算)を完全撤廃し、接地脚の蹴り出し反力ベクトルを車速に直結！
+            if (moveMagnitude > 0.05f && this.footPropulsion != Vec3.ZERO && this.groundedStanceLegCount > 0) {
+                Vec3 curMove = this.getDeltaMovement();
+                this.setDeltaMovement(this.footPropulsion.x, curMove.y, this.footPropulsion.z);
+            } else if (moveMagnitude <= 0.05f) {
+                // 停止時: 水平慣性移動を直ちにゼロにしてフットスライドを完全に停止
+                Vec3 curMove = this.getDeltaMovement();
+                this.setDeltaMovement(0.0, curMove.y, 0.0);
+            }
+        } else if (jumpPhase == JUMP_CROUCH) {
+            // 予備動作: しゃがみ込み溜め (約0.25秒で胴体を低く沈め、脚に力を溜める)
+            this.targetBodyYOffset = -0.22f;
+            this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.45f;
+            this.bodyPitch += (8.0f - this.bodyPitch) * 0.25f; // わずかに前傾して跳躍姿勢
+            this.bodyCollider.update(this);
+            this.setDeltaMovement(0.0, 0.0, 0.0);
+        } else if (jumpPhase == JUMP_AIRBORNE) {
+            // 跳躍・滞空: 胴体沈み込みを解除し、重力と放物線軌道で飛行
+            this.targetBodyYOffset = 0.0f;
+            this.bodyYOffset += (0.0f - this.bodyYOffset) * 0.35f;
+            float airPitch = (float) Mth.clamp(-this.getDeltaMovement().y * 35.0, -18.0, 18.0);
+            this.bodyPitch += (airPitch - this.bodyPitch) * 0.25f;
+            this.bodyRoll += (0.0f - this.bodyRoll) * 0.25f;
+            this.bodyCollider.update(this);
+        } else if (jumpPhase == JUMP_LANDING) {
+            // 着地吸収: 着地ショックをサスペンション沈み込みで吸収し、通常歩行へ復帰
+            this.targetBodyYOffset = -0.18f;
+            this.bodyYOffset += (this.targetBodyYOffset - this.bodyYOffset) * 0.45f;
+            this.bodyPitch += (0.0f - this.bodyPitch) * 0.30f;
+            this.bodyRoll += (0.0f - this.bodyRoll) * 0.30f;
+            this.bodyCollider.update(this);
+            this.setDeltaMovement(0.0, 0.0, 0.0);
         }
 
         // 物理移動の実行 (サーバー側のみで実行し、クライアント側でのジッター・二重移動を完全排除)
@@ -698,7 +745,23 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
             // 補正後の確定移動量で位置を更新
             this.setPos(this.getX() + allowedMovement.x, this.getY() + allowedMovement.y, this.getZ() + allowedMovement.z);
-            this.setDeltaMovement(allowedMovement.multiply(0.80, 0.75, 0.80));
+
+            if (jumpPhase == JUMP_AIRBORNE) {
+                // 滞空中の着地検知 (下降中に床ストッパーまたは地面に接触した瞬間)
+                boolean hitGround = (intendedMovement.y < -0.02 && this.jumpAirTicks >= 4
+                        && allowedMovement.y > intendedMovement.y + 0.005);
+                if (hitGround) {
+                    setJumpPhase(JUMP_LANDING);
+                    this.jumpTimer = 5;
+                    this.setDeltaMovement(Vec3.ZERO);
+                    this.level().playSound(null, this.blockPosition(), SoundEvents.STONE_FALL, SoundSource.NEUTRAL, 0.8f, 0.85f);
+                } else {
+                    // 滞空中は放物線を維持するため水平減衰を最小限(0.97)にし、Y方向は重力のみで制御
+                    this.setDeltaMovement(allowedMovement.x * 0.97, allowedMovement.y, allowedMovement.z * 0.97);
+                }
+            } else {
+                this.setDeltaMovement(allowedMovement.multiply(0.80, 0.75, 0.80));
+            }
 
             // 他エンティティとの判定・視認・右クリック同期のためバウンディングボックスを更新
             this.setBoundingBox(this.makeBoundingBox());
@@ -743,6 +806,87 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                         String.format("%.3f", this.shadowFootPropulsion.x), String.format("%.3f", this.shadowFootPropulsion.z), String.format("%.3f", shadowSpd),
                         String.format("%.3f", dx), String.format("%.3f", dz), String.format("%.3f", actualSpd),
                         String.format("%.3f", shadowSpd - actualSpd));
+            }
+        }
+    }
+
+    public int getJumpPhase() {
+        return this.entityData.get(DATA_JUMP_PHASE);
+    }
+
+    private void setJumpPhase(int phase) {
+        this.entityData.set(DATA_JUMP_PHASE, phase);
+    }
+
+    /**
+     * 平地のみでの前方ジャンプ発動条件を厳格判定
+     * (4脚以上が水平上面に接地、高低差0.15m以内、車体傾斜10度未満)
+     */
+    private boolean isOnFlatGroundForJump() {
+        int flatGrounded = 0;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (HexapodLeg leg : legs) {
+            if (leg != null && leg.isGrounded && leg.isReachable
+                    && (leg.terrainInfo == null || !leg.terrainInfo.isWallContact())) {
+                flatGrounded++;
+                double gy = leg.groundHitPos.y;
+                if (gy < minY) minY = gy;
+                if (gy > maxY) maxY = gy;
+            }
+        }
+        if (flatGrounded < 4) return false;
+        if ((maxY - minY) > 0.15) return false;
+        return Math.abs(this.bodyPitch) < 10.0f && Math.abs(this.bodyRoll) < 10.0f;
+    }
+
+    /**
+     * 平地専用・前方ジャンプ状態機械 (サーバー側権威)
+     * 1-B: ハエトリグモ風大跳躍 (高さ約1.8ブロック / 前方約4.5ブロック)
+     * 2-A: 約0.25秒(5tick)のしゃがみ込み溜め付き
+     */
+    private void updateJumpStateMachine() {
+        int phase = getJumpPhase();
+
+        if (phase == JUMP_NONE) {
+            if (this.jumpCooldown > 0) {
+                this.jumpCooldown--;
+            }
+            boolean hasPower = !isPiloted() || (hasBattery() && getBatteryRemaining() > 0);
+            if (this.inputJump && this.jumpCooldown <= 0 && hasPower && isOnFlatGroundForJump()) {
+                setJumpPhase(JUMP_CROUCH);
+                this.jumpTimer = 5; // 約0.25秒のしゃがみ込み溜め
+            }
+        } else if (phase == JUMP_CROUCH) {
+            this.jumpTimer--;
+            if (this.jumpTimer <= 0) {
+                // 溜め完了 ➜ 正面(Yaw)方向へハエトリグモ風の大跳躍初速を付与！
+                setJumpPhase(JUMP_AIRBORNE);
+                this.jumpAirTicks = 0;
+                float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
+                double launchFwd = 0.40; // 前方飛距離 約4.5ブロック
+                double launchUp = 0.50;  // 到達高さ 約1.8ブロック
+                double vx = -Math.sin(yawRad) * launchFwd;
+                double vz = Math.cos(yawRad) * launchFwd;
+                this.setDeltaMovement(vx, launchUp, vz);
+                this.level().playSound(null, this.blockPosition(), SoundEvents.PISTON_EXTEND, SoundSource.NEUTRAL, 0.75f, 1.35f);
+            }
+        } else if (phase == JUMP_AIRBORNE) {
+            this.jumpAirTicks++;
+            Vec3 cur = this.getDeltaMovement();
+            double nextVy = Math.max(cur.y - 0.08, -1.2); // Minecraft標準の自然重力
+            this.setDeltaMovement(cur.x, nextVy, cur.z);
+
+            // 高所から飛び出して3秒以上落ち続ける場合は通常の自由落下へ安全移行
+            if (this.jumpAirTicks > 60) {
+                setJumpPhase(JUMP_NONE);
+                this.jumpCooldown = 10;
+            }
+        } else if (phase == JUMP_LANDING) {
+            this.jumpTimer--;
+            if (this.jumpTimer <= 0) {
+                setJumpPhase(JUMP_NONE);
+                this.jumpCooldown = 12; // 着地後 0.6秒クールダウン
             }
         }
     }
@@ -1081,6 +1225,23 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
                 float clampedPitch = Mth.clamp(liftPitch, -60.0f, 60.0f);
                 leg.targetUpperPitch = clampedPitch;
                 leg.targetLowerPitch = -clampedPitch * 0.85f;
+            }
+
+            // 跳躍滞空中のハエトリグモ風ジャンプポーズ (前脚を前方へ伸ばし、後脚を後方へ蹴り伸ばす)
+            if (getJumpPhase() == JUMP_AIRBORNE) {
+                if (type.getPosition() == LegType.LegPosition.FRONT) {
+                    leg.targetHipYaw = type.isLeftSide() ? -22.0f : 22.0f;
+                    leg.targetUpperPitch = 28.0f;
+                    leg.targetLowerPitch = -22.0f;
+                } else if (type.getPosition() == LegType.LegPosition.REAR) {
+                    leg.targetHipYaw = type.isLeftSide() ? 22.0f : -22.0f;
+                    leg.targetUpperPitch = -14.0f;
+                    leg.targetLowerPitch = 36.0f;
+                } else {
+                    leg.targetHipYaw = 0.0f;
+                    leg.targetUpperPitch = 14.0f;
+                    leg.targetLowerPitch = -14.0f;
+                }
             }
 
             // モデル描画側へ100%同一の関節目標角度を完全同期
