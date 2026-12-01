@@ -45,6 +45,7 @@ public class HexapodLeg {
     // 脚主導移動 (Foot-driven locomotion) 用トラッキング & 真の接地拘束ピン留め
     public Vec3 prevLocalTipPos = Vec3.ZERO;
     public boolean wasGroundedStance = false;
+    public float prevHipYaw = 0.0f; // 前tickの実際の股関節スイング角 (実ストローク駆動旋回用)
     public Vec3 stanceAnchorWorldPos = null; // 接地した瞬間の地面ピン留めワールド座標 (滑り完全根絶用)
 
     // GeckoLib 3Dモデルボーンから直接取得したリアルタイム座標 (モデル直結同期用)

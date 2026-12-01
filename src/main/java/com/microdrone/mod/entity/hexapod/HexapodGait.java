@@ -118,7 +118,8 @@ public class HexapodGait {
         } else {
             // 2. スタンス相 (STANCE)
             float stanceProgress = (legPhase - 0.5f) / 0.5f;
-            double zOffset = halfStroke * (1.0 - 2.0 * stanceProgress);
+            float shapedProgress = applyStanceProfile(stanceProgress, throttle, steering);
+            double zOffset = halfStroke * (1.0 - 2.0 * shapedProgress);
             return new StepResult(new Vec3(0, 0, zOffset), LegState.STANCE);
         }
     }
@@ -211,10 +212,29 @@ public class HexapodGait {
             float stanceProgress = stancePhase / (5.0f / 6.0f); // 0.0f ➜ 1.0f
             stanceProgress = Mth.clamp(stanceProgress, 0.0f, 1.0f);
 
-            // 前方 (+halfStroke) から 後方 (-halfStroke) へ一定速度で戻る
-            double zOffset = halfStroke * (1.0 - 2.0 * stanceProgress);
+            // 前方 (+halfStroke) から 後方 (-halfStroke) へストローク (旋回時は着地ホールド付きS字波形)
+            float shapedProgress = applyStanceProfile(stanceProgress, throttle, steering);
+            double zOffset = halfStroke * (1.0 - 2.0 * shapedProgress);
 
             return new StepResult(new Vec3(0, 0, zOffset), LegState.STANCE);
         }
+    }
+
+    /**
+     * 旋回時のSTANCE相ストロークに、クモ特有の「着地ホールド → グイッと蹴り出し → 踏み換えホールド」の
+     * 非等速S字波形を適用する (直進のみの場合は等速を完全維持)
+     */
+    private static float applyStanceProfile(float stanceProgress, float throttle, float steering) {
+        if (Math.abs(steering) <= 0.05f) {
+            return stanceProgress;
+        }
+        // 両端14%を着地・踏み換えホールドとし、中央72%をS字曲線で力強く蹴り出す
+        final float hold = 0.14f;
+        float u = Mth.clamp((stanceProgress - hold) / (1.0f - 2.0f * hold), 0.0f, 1.0f);
+        float sCurve = u * u * (3.0f - 2.0f * u);
+
+        // その場旋回ではクモの踏み換えホールドを100%適用、前進しながらの旋回では前進感を維持
+        float blend = (Math.abs(throttle) <= 0.05f) ? 1.0f : 0.35f;
+        return Mth.lerp(blend, stanceProgress, sCurve);
     }
 }
