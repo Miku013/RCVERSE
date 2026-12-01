@@ -221,20 +221,16 @@ public class HexapodGait {
     }
 
     /**
-     * 旋回時のSTANCE相ストロークに、クモ特有の「着地ホールド → グイッと蹴り出し → 踏み換えホールド」の
-     * 非等速S字波形を適用する (直進のみの場合は等速を完全維持)
+     * その場旋回時のSTANCE相ストロークに、クモ特有の「着地ホールド → グイッと蹴り出し → 踏み換えホールド」の
+     * 非等速S字波形を適用する (直進および移動しながらのS字旋回では途切れのない等速ストロークを維持)
      */
     private static float applyStanceProfile(float stanceProgress, float throttle, float steering) {
-        if (Math.abs(steering) <= 0.05f) {
+        if (Math.abs(steering) <= 0.05f || Math.abs(throttle) > 0.05f) {
             return stanceProgress;
         }
         // 両端14%を着地・踏み換えホールドとし、中央72%をS字曲線で力強く蹴り出す
         final float hold = 0.14f;
         float u = Mth.clamp((stanceProgress - hold) / (1.0f - 2.0f * hold), 0.0f, 1.0f);
-        float sCurve = u * u * (3.0f - 2.0f * u);
-
-        // その場旋回ではクモの踏み換えホールドを100%適用、前進しながらの旋回では前進感を維持
-        float blend = (Math.abs(throttle) <= 0.05f) ? 1.0f : 0.35f;
-        return Mth.lerp(blend, stanceProgress, sCurve);
+        return u * u * (3.0f - 2.0f * u);
     }
 }

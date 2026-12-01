@@ -1116,23 +1116,30 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
         // =========================================================================
         // 【脚主導移動 Step 1〜3】接地支持率に基づく推進力ベクトル & 実ストローク駆動型旋回の算出
-        // (固定角速度による滑り回転を廃止し、接地脚の実際のHipYawストローク変化量から機体旋回角を直接駆動)
+        // (左右別の接地脚平均から純粋な差動旋回成分を抽出し、Tripodの2対1偏りによるガクつきを完全解消)
         // =========================================================================
         int groundedCount = 0;
-        float totalStanceHipDelta = 0.0f;
-        int validStrokeLegCount = 0;
+        float leftHipDeltaSum = 0.0f;
+        int leftValidCount = 0;
+        float rightHipDeltaSum = 0.0f;
+        int rightValidCount = 0;
 
         for (HexapodLeg leg : legs) {
             boolean isGroundedStance = (leg.state == LegState.STANCE && leg.isGrounded);
             if (isGroundedStance) {
                 groundedCount++;
-                // 前tickから継続して接地STANCEしている脚のみ、実際の股関節スイング変化量(ΔHipYaw)を集計
+                // 前tickから継続して接地STANCEしている脚のみ、実際の股関節スイング変化量(ΔHipYaw)を左右別に集計
                 // (SWING→STANCE着地直後の1tick目ジャンプを除外し、純粋な地面蹴り出し量のみを抽出)
                 if (leg.wasGroundedStance) {
                     float deltaHipYaw = leg.currentHipYaw - leg.prevHipYaw;
                     if (Math.abs(deltaHipYaw) < 20.0f) {
-                        totalStanceHipDelta += deltaHipYaw;
-                        validStrokeLegCount++;
+                        if (leg.getType().isLeftSide()) {
+                            leftHipDeltaSum += deltaHipYaw;
+                            leftValidCount++;
+                        } else {
+                            rightHipDeltaSum += deltaHipYaw;
+                            rightValidCount++;
+                        }
                     }
                 }
             }
@@ -1146,11 +1153,14 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         float expectedStanceCount = Mth.lerp(this.adaptiveBlend, 3.0f, 5.0f);
         float supportRatio = Math.min(1.0f, (float) groundedCount / expectedStanceCount);
 
-        // 1. 前進・後退の物理推進力: 脚の蹴り出しストローク速度と機体前進速度を100%完全同期
+        // 1. 前進・後退の物理推進力: 左右脚の平均駆動ストロークに完全同期 (移動旋回時の内脚引きずり解消)
         if (Math.abs(fwd) > 0.05f && groundedCount > 0) {
             float basePhaseStep = Mth.lerp(this.adaptiveBlend, Math.max(Math.abs(fwd), Math.abs(str)) * 0.115f, Math.max(Math.abs(fwd), Math.abs(str)) * 0.075f);
             double strideSpeed = (HexapodGait.DEFAULT_STEP_LENGTH / 0.5) * basePhaseStep;
-            double speed = fwd * strideSpeed * this.safetySpeedMultiplier * supportRatio;
+            double driveLeft = Mth.clamp(fwd - (str * 0.8), -1.0, 1.0);
+            double driveRight = Mth.clamp(fwd + (str * 0.8), -1.0, 1.0);
+            double effectiveFwd = (driveLeft + driveRight) * 0.5;
+            double speed = effectiveFwd * strideSpeed * this.safetySpeedMultiplier * supportRatio;
 
             float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
             double mx = -Math.sin(yawRad) * speed;
@@ -1162,13 +1172,24 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             this.shadowFootPropulsion = Vec3.ZERO;
         }
 
-        // 2. 実ストローク駆動型旋回 (Actual Hip-Stroke Driven Yaw):
-        // モデル実寸比 (L_leg / R_body ≈ 0.57) に基づき、接地脚が実際に地面を蹴った角度変化量だけ車体を回す
-        // 脚がホールド中(ΔHipYaw=0)なら車体もピタッと止まり、蹴り出し中だけグイッと回転するクモ本来の挙動を実現
-        if (Math.abs(str) > 0.05f && validStrokeLegCount > 0) {
-            float avgHipDelta = totalStanceHipDelta / validStrokeLegCount;
+        // 2. 実ストローク駆動型旋回 (左右差動平均):
+        // 左脚平均と右脚平均の和/2をとることで、前進成分(左右逆符号)を相殺し純粋な旋回成分のみを抽出
+        // Tripodの「左2右1 / 左1右2」の半歩ごとの偏りによる3倍ガクつきを数学的に完全解消
+        if (Math.abs(str) > 0.05f && (leftValidCount > 0 || rightValidCount > 0)) {
+            float effectiveTurnHipDelta;
+            if (leftValidCount > 0 && rightValidCount > 0) {
+                float avgLeft = leftHipDeltaSum / leftValidCount;
+                float avgRight = rightHipDeltaSum / rightValidCount;
+                effectiveTurnHipDelta = (avgLeft + avgRight) * 0.5f;
+            } else if (Math.abs(fwd) <= 0.05f) {
+                // その場旋回時の片側フォールバック
+                effectiveTurnHipDelta = (leftValidCount > 0) ? (leftHipDeltaSum / leftValidCount) : (rightHipDeltaSum / rightValidCount);
+            } else {
+                effectiveTurnHipDelta = 0.0f;
+            }
+
             final float LEG_TO_BODY_YAW_RATIO = 0.57f; // 実寸幾何学比 (中脚0.69/1.19=0.58, 前後脚0.77/1.42=0.54)
-            float rawYawDelta = -avgHipDelta * LEG_TO_BODY_YAW_RATIO * supportRatio;
+            float rawYawDelta = -effectiveTurnHipDelta * LEG_TO_BODY_YAW_RATIO * supportRatio;
 
             // 入力方向と一致する推進成分のみを採用 (逆方向のノイズを遮断)
             if ((str > 0 && rawYawDelta > 0) || (str < 0 && rawYawDelta < 0)) {
