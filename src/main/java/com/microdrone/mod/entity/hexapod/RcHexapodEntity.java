@@ -134,6 +134,12 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
     public float bodyYOffsetO = 0.0f;
     public float targetBodyYOffset = 0.0f;
 
+    // ピット作業台3D分解整備プレビュー用状態 (通常ワールド走行時は常にfalse / 0.0f)
+    public boolean isPitPreview = false;
+    public float exteriorLiftOffset = 0.0f; // 0.0f=装着, 1.0f=外装リフトアップ完了
+    public String pitHoveredSlot = null;
+    public String pitSelectedSlot = null;
+
     public float getBodyYOffset(float partialTick) {
         return Mth.lerp(partialTick, this.bodyYOffsetO, this.bodyYOffset);
     }
@@ -1489,19 +1495,53 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
         this.setDeltaMovement(Vec3.ZERO);
     }
 
+    public void loadPartsFromItem(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        if (stack == null || stack.isEmpty()) return;
+        net.minecraft.world.item.component.CustomData customData = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        if (customData == null) return;
+        CompoundTag tag = customData.copyTag();
+        if (tag.contains("InstalledBattery")) {
+            this.installedBattery = ItemStack.parseOptional(registries, tag.getCompound("InstalledBattery"));
+        } else {
+            this.installedBattery = ItemStack.EMPTY;
+        }
+        if (tag.contains("InstalledMotor")) {
+            this.installedMotor = ItemStack.parseOptional(registries, tag.getCompound("InstalledMotor"));
+        } else {
+            this.installedMotor = ItemStack.EMPTY;
+        }
+        updateBatterySyncData();
+        int motorTier = (this.installedMotor.getItem() instanceof DroneMotorItem dm) ? dm.getTier() : 0;
+        this.entityData.set(DATA_MOTOR_TIER, motorTier);
+        this.entityData.set(DATA_INSTALLED_MOTOR, this.installedMotor.copy());
+    }
+
+    public void savePartsToItem(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        if (stack == null || stack.isEmpty()) return;
+        net.minecraft.world.item.component.CustomData customData = stack.getOrDefault(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.EMPTY);
+        CompoundTag tag = customData.copyTag();
+        if (!this.installedBattery.isEmpty()) {
+            tag.put("InstalledBattery", this.installedBattery.save(registries));
+        } else {
+            tag.remove("InstalledBattery");
+        }
+        if (!this.installedMotor.isEmpty()) {
+            tag.put("InstalledMotor", this.installedMotor.save(registries));
+        } else {
+            tag.remove("InstalledMotor");
+        }
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+    }
+
     public void dropVehicle(boolean creative) {
         if (!creative && !level().isClientSide) {
             ItemStack stack = new ItemStack(ModItems.RC_HEXAPOD_ITEM.get());
+            savePartsToItem(stack, level().registryAccess());
             level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), stack));
-
-            if (!this.installedBattery.isEmpty()) {
-                level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), this.installedBattery));
-                this.installedBattery = ItemStack.EMPTY;
-            }
-            if (!this.installedMotor.isEmpty()) {
-                level().addFreshEntity(new ItemEntity(level(), getX(), getY() + 0.3, getZ(), this.installedMotor));
-                this.installedMotor = ItemStack.EMPTY;
-            }
+            this.installedBattery = ItemStack.EMPTY;
+            this.installedMotor = ItemStack.EMPTY;
         }
         discard();
     }

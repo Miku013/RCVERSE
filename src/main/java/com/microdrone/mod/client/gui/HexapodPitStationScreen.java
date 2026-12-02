@@ -1,0 +1,559 @@
+package com.microdrone.mod.client.gui;
+
+import com.microdrone.mod.entity.ModEntities;
+import com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader;
+import com.microdrone.mod.entity.hexapod.RcHexapodEntity;
+import com.microdrone.mod.item.DroneBatteryItem;
+import com.microdrone.mod.item.DroneMotorItem;
+import com.microdrone.mod.network.UpdateHexapodPitPartsPayload;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 多脚ロボット専用：3D分解整備ピット作業台画面 (HexapodPitStationScreen)
+ *
+ * 【整備フロー】
+ * 1. 作業台に乗せて画面を開くと、外装(exterior)が自動で上へリフトアップして内部骨格が露出
+ * 2. 交換可能部位(slot_battery / slot_motor / weapon_top)の3D仮想当たり判定がハイライト表示
+ * 3. マウスカーソルで3Dモデル上の部位を直接クリック選択 ➜ 手持ちパーツと入れ替え・取り外し
+ * 4. 「交換完了」ボタンで外装がスーッと降りてガシャンと取り付け
+ * 5. 「終了」ボタンで作業台から離脱（または「機体を取り出す」で回収）
+ */
+@OnlyIn(Dist.CLIENT)
+public class HexapodPitStationScreen extends Screen {
+
+    private final BlockPos blockPos;
+    private final ItemStack vehicleStack;
+    private RcHexapodEntity previewEntity;
+
+    // 3Dカメラ視点 (360度ドラッグ回転 & ホイールズーム)
+    private float previewYaw = -42.0f;
+    private float previewPitch = 24.0f;
+    private float previewZoom = 95.0f;
+    private boolean isDragging = false;
+    private double lastMouseX, lastMouseY;
+    private boolean dragMoved = false;
+
+    // 外装リフトアップ演出 (0.0f=装着, 1.0f=完全オープン)
+    private float exteriorLift = 0.0f;
+    private float exteriorLiftTarget = 1.0f; // 画面を開いた直後に自動で外装オープン！
+    private boolean coverClosedDone = false;
+    private boolean closeSoundPlayed = false;
+
+    // 3Dスロット選択状態
+    private String hoveredSlot = null;
+    private String selectedSlot = null;
+    private String statusMessage = "外装をリフトアップ中… 交換したい部位を3Dモデル上でクリックしてください";
+
+    // 右側パーツ選択パネル用ボタン
+    private final List<Button> partActionButtons = new ArrayList<>();
+    private Button completeCoverButton;
+    private Button takeOutButton;
+    private Button exitButton;
+
+    // 3Dビューポート中心座標キャッシュ
+    private int viewCenterX;
+    private int viewCenterY;
+
+    public HexapodPitStationScreen(BlockPos blockPos, ItemStack vehicleStack) {
+        super(Component.literal("多脚ロボット 3D分解整備ピット"));
+        this.blockPos = blockPos;
+        this.vehicleStack = vehicleStack.copy();
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+
+        Minecraft mc = Minecraft.getInstance();
+        if (this.previewEntity == null && mc.level != null) {
+            this.previewEntity = ModEntities.RC_HEXAPOD.get().create(mc.level);
+            if (this.previewEntity != null) {
+                this.previewEntity.isPitPreview = true;
+                this.previewEntity.setDebugMode(false);
+                this.previewEntity.setYRot(0.0f);
+                this.previewEntity.yRotO = 0.0f;
+                this.previewEntity.loadPartsFromItem(this.vehicleStack, mc.level.registryAccess());
+            }
+            // 開いた瞬間の外装リフトアップ開始音
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PISTON_EXTEND, 1.25f, 0.6f));
+        }
+
+        int panelW = 205;
+        int panelX = this.width - panelW - 14;
+        this.viewCenterX = (this.width - panelW) / 2;
+        this.viewCenterY = this.height / 2 + 28;
+
+        // 下部メインアクションボタン群
+        int btnY = this.height - 82;
+
+        // 1. 交換完了（外装取り付け / 再オープン切替）ボタン
+        this.completeCoverButton = Button.builder(
+                Component.literal(this.exteriorLiftTarget > 0.5f ? "✔ 交換完了（外装を取り付ける）" : "🔓 外装をもう一度開く"),
+                btn -> toggleExteriorCover()
+        ).bounds(panelX, btnY, panelW, 22).build();
+        this.addRenderableWidget(this.completeCoverButton);
+
+        // 2. 機体を取り出すボタン
+        this.takeOutButton = Button.builder(
+                Component.literal("📦 機体を取り出す"),
+                btn -> {
+                    PacketDistributor.sendToServer(new UpdateHexapodPitPartsPayload(this.blockPos, "take_out", -1));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ITEM_PICKUP, 1.1f, 0.7f));
+                    this.onClose();
+                }
+        ).bounds(panelX, btnY + 26, panelW / 2 - 3, 22).build();
+        this.addRenderableWidget(this.takeOutButton);
+
+        // 3. 終了（作業台から離れる）ボタン
+        this.exitButton = Button.builder(
+                Component.literal("✖ 終了"),
+                btn -> this.onClose()
+        ).bounds(panelX + panelW / 2 + 3, btnY + 26, panelW / 2 - 3, 22).build();
+        this.addRenderableWidget(this.exitButton);
+
+        rebuildPartActionButtons();
+    }
+
+    /**
+     * 外装の取り付け（交換完了）／再オープンを切り替え
+     */
+    private void toggleExteriorCover() {
+        Minecraft mc = Minecraft.getInstance();
+        if (this.exteriorLiftTarget > 0.5f) {
+            // 交換完了 ➜ 外装を閉める
+            this.exteriorLiftTarget = 0.0f;
+            this.selectedSlot = null;
+            this.hoveredSlot = null;
+            this.coverClosedDone = false;
+            this.closeSoundPlayed = false;
+            this.statusMessage = "外装を取り付けています…";
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PISTON_CONTRACT, 1.15f, 0.65f));
+            if (this.completeCoverButton != null) {
+                this.completeCoverButton.setMessage(Component.literal("🔓 外装をもう一度開く"));
+            }
+            rebuildPartActionButtons();
+        } else {
+            // もう一度開く
+            this.exteriorLiftTarget = 1.0f;
+            this.coverClosedDone = false;
+            this.statusMessage = "外装を開放中… 交換したい部位をクリックしてください";
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PISTON_EXTEND, 1.25f, 0.6f));
+            if (this.completeCoverButton != null) {
+                this.completeCoverButton.setMessage(Component.literal("✔ 交換完了（外装を取り付ける）"));
+            }
+            rebuildPartActionButtons();
+        }
+    }
+
+    /**
+     * 選択中のスロットに応じて、プレイヤー手持ちの対応パーツボタン一覧を再構築
+     */
+    private void rebuildPartActionButtons() {
+        for (Button b : this.partActionButtons) {
+            this.removeWidget(b);
+        }
+        this.partActionButtons.clear();
+
+        if (this.selectedSlot == null || this.exteriorLiftTarget < 0.5f) {
+            return;
+        }
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+
+        int panelW = 205;
+        int panelX = this.width - panelW - 14;
+        int listY = 128;
+
+        boolean isBattery = "slot_battery".equals(this.selectedSlot);
+        boolean isMotor = "slot_motor".equals(this.selectedSlot);
+
+        if (!isBattery && !isMotor) {
+            // weapon_top 等（将来の武装スロット）
+            return;
+        }
+
+        // 1. 取り外しボタン (現在パーツが装着されている場合)
+        boolean currentlyInstalled = (isBattery && this.previewEntity != null && this.previewEntity.hasBattery())
+                || (isMotor && this.previewEntity != null && this.previewEntity.getMotorTier() > 0);
+        if (currentlyInstalled) {
+            Button removeBtn = Button.builder(
+                    Component.literal("⏏ 現在のパーツを取り外す"),
+                    btn -> applyPartSwap(this.selectedSlot, -1, ItemStack.EMPTY)
+            ).bounds(panelX + 8, listY, panelW - 16, 20).build();
+            this.addRenderableWidget(removeBtn);
+            this.partActionButtons.add(removeBtn);
+            listY += 26;
+        }
+
+        // 2. プレイヤーインベントリ内の対応パーツ一覧を列挙
+        Inventory inv = mc.player.getInventory();
+        int maxButtons = Math.max(1, (this.height - 96 - listY) / 24);
+        int shown = 0;
+
+        for (int i = 0; i < inv.getContainerSize() && shown < maxButtons; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+
+            boolean match = (isBattery && st.getItem() instanceof DroneBatteryItem)
+                    || (isMotor && st.getItem() instanceof DroneMotorItem);
+            if (!match) continue;
+
+            final int invSlotIndex = i;
+            final ItemStack itemCopy = st.copyWithCount(1);
+            String label = "🔧 " + st.getHoverName().getString();
+            if (st.getCount() > 1) {
+                label += " x" + st.getCount();
+            }
+
+            Button swapBtn = Button.builder(
+                    Component.literal(label),
+                    btn -> applyPartSwap(this.selectedSlot, invSlotIndex, itemCopy)
+            ).bounds(panelX + 8, listY, panelW - 16, 20).build();
+            this.addRenderableWidget(swapBtn);
+            this.partActionButtons.add(swapBtn);
+
+            listY += 24;
+            shown++;
+        }
+    }
+
+    /**
+     * パーツの装着・入れ替え・取り外しをサーバーへ送信し、3Dプレビューへ即時反映
+     */
+    private void applyPartSwap(String slotName, int playerInvSlot, ItemStack newPartPreview) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+
+        // サーバーへ換装リクエスト送信
+        PacketDistributor.sendToServer(new UpdateHexapodPitPartsPayload(this.blockPos, slotName, playerInvSlot));
+
+        // プレビュー用アイテムNBTとエンティティ表示を即時同期
+        String nbtKey = "slot_battery".equals(slotName) ? "InstalledBattery" : "InstalledMotor";
+        net.minecraft.world.item.component.CustomData customData = this.vehicleStack.getOrDefault(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.EMPTY);
+        net.minecraft.nbt.CompoundTag tag = customData.copyTag();
+        if (!newPartPreview.isEmpty()) {
+            tag.put(nbtKey, newPartPreview.save(mc.level.registryAccess()));
+            this.statusMessage = newPartPreview.getHoverName().getString() + " を装着しました！";
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_USE, 1.6f, 0.45f));
+        } else {
+            tag.remove(nbtKey);
+            this.statusMessage = "パーツを取り外しました";
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ITEM_FRAME_REMOVE_ITEM, 1.2f, 0.7f));
+        }
+        this.vehicleStack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+
+        if (this.previewEntity != null) {
+            this.previewEntity.loadPartsFromItem(this.vehicleStack, mc.level.registryAccess());
+        }
+
+        // 次フレームでインベントリ同期後のボタン一覧を再構築
+        mc.execute(this::rebuildPartActionButtons);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        // 外装リフトアップ／閉鎖の滑らかなイージングアニメーション
+        float prev = this.exteriorLift;
+        this.exteriorLift += (this.exteriorLiftTarget - this.exteriorLift) * 0.22f;
+        if (Math.abs(this.exteriorLiftTarget - this.exteriorLift) < 0.008f) {
+            this.exteriorLift = this.exteriorLiftTarget;
+        }
+
+        if (this.exteriorLiftTarget < 0.1f && this.exteriorLift <= 0.02f && !this.closeSoundPlayed && prev > 0.02f) {
+            this.closeSoundPlayed = true;
+            this.coverClosedDone = true;
+            this.statusMessage = "✔ 外装の取り付けが完了しました！「終了」で作業台から離れられます";
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.IRON_DOOR_CLOSE, 1.35f, 0.75f));
+        }
+
+        if (this.previewEntity != null) {
+            this.previewEntity.exteriorLiftOffset = this.exteriorLift;
+            this.previewEntity.pitHoveredSlot = this.hoveredSlot;
+            this.previewEntity.pitSelectedSlot = this.selectedSlot;
+        }
+    }
+
+    /**
+     * 3Dスロットのローカル座標を現在のプレビューカメラ行列で2Dスクリーン座標へ投影し、
+     * マウスカーソルが指している交換可能部位を特定する
+     */
+    private String pickSlotAtMouse(double mouseX, double mouseY) {
+        if (this.exteriorLift < 0.45f || this.exteriorLiftTarget < 0.5f) {
+            return null; // 外装が閉じている間は内部部位を選択不可
+        }
+        int panelW = 205;
+        if (mouseX > this.width - panelW - 20) {
+            return null; // 右側パネル上は無視
+        }
+
+        Matrix4f viewMat = buildPreviewMatrix();
+        String bestSlot = null;
+        double bestDistSq = Double.POSITIVE_INFINITY;
+
+        for (HexapodModelBoundsLoader.SlotBounds slot : HexapodModelBoundsLoader.getSlots()) {
+            Vec3 lc = slot.localCenter();
+            double hw = slot.width() * 0.5;
+            double hh = slot.height() * 0.5;
+            double hl = slot.length() * 0.5;
+
+            double minSX = Double.POSITIVE_INFINITY, maxSX = Double.NEGATIVE_INFINITY;
+            double minSY = Double.POSITIVE_INFINITY, maxSY = Double.NEGATIVE_INFINITY;
+            Vector3f v = new Vector3f();
+
+            double[] xs = {lc.x - hw, lc.x + hw};
+            double[] ys = {lc.y - hh, lc.y + hh};
+            double[] zs = {lc.z - hl, lc.z + hl};
+            for (double x : xs) {
+                for (double y : ys) {
+                    for (double z : zs) {
+                        v.set((float) x, (float) y, (float) z);
+                        viewMat.transformPosition(v);
+                        if (v.x < minSX) minSX = v.x;
+                        if (v.x > maxSX) maxSX = v.x;
+                        if (v.y < minSY) minSY = v.y;
+                        if (v.y > maxSY) maxSY = v.y;
+                    }
+                }
+            }
+
+            // マウスが投影ボックス内（クリックしやすいよう6px余裕付き）にあるか判定
+            double margin = 6.0;
+            if (mouseX >= minSX - margin && mouseX <= maxSX + margin
+                    && mouseY >= minSY - margin && mouseY <= maxSY + margin) {
+                double cx = (minSX + maxSX) * 0.5;
+                double cy = (minSY + maxSY) * 0.5;
+                double distSq = (mouseX - cx) * (mouseX - cx) + (mouseY - cy) * (mouseY - cy);
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    bestSlot = slot.slotName();
+                }
+            }
+        }
+        return bestSlot;
+    }
+
+    /**
+     * 3D描画と100%同一の変換行列を構築 (スクリーン投影ヒットテスト・ラベル表示用)
+     */
+    private Matrix4f buildPreviewMatrix() {
+        Matrix4f mat = new Matrix4f();
+        mat.translate(this.viewCenterX, this.viewCenterY, 150.0f);
+        mat.scale(this.previewZoom, -this.previewZoom, this.previewZoom);
+        mat.rotate(Axis.XP.rotationDegrees(this.previewPitch));
+        mat.rotate(Axis.YP.rotationDegrees(this.previewYaw));
+        // RcHexapodRenderer 内の正面合わせ回転 (180 - 0 = 180度) と一致
+        mat.rotate(Axis.YP.rotationDegrees(180.0f));
+        return mat;
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 1. 暗めのガレージ風半透明背景
+        graphics.fillGradient(0, 0, this.width, this.height, 0xD8090F1D, 0xE8060A14);
+
+        // 2. マウスホバー部位のリアルタイム更新
+        if (!this.isDragging) {
+            this.hoveredSlot = pickSlotAtMouse(mouseX, mouseY);
+            if (this.previewEntity != null) {
+                this.previewEntity.pitHoveredSlot = this.hoveredSlot;
+                this.previewEntity.pitSelectedSlot = this.selectedSlot;
+            }
+        }
+
+        // 3. 左側ヘッダー & 操作ヒント
+        graphics.drawString(this.font, "§b§lHEXAPOD 3D PIT STATION §7- パーツ分解整備", 16, 14, 0xFFFFFF, true);
+        graphics.drawString(this.font, "§7[左ドラッグ] 360°回転  [ホイール] ズーム  [部位クリック] パーツ交換", 16, 28, 0x94A3B8, false);
+        graphics.drawString(this.font, "§e" + this.statusMessage, 16, this.height - 20, 0xFDE047, true);
+
+        // 4. 3D多脚ロボットプレビュー描画 (外装リフトアップ＋ハイライト枠＋仮パーツ)
+        if (this.previewEntity != null) {
+            renderHexapodInGui(graphics, this.viewCenterX, this.viewCenterY, this.previewZoom, this.previewYaw, this.previewPitch, this.previewEntity);
+        }
+
+        // 5. 3Dスロット位置にフローティングラベルを描画 (外装開放時のみ)
+        if (this.exteriorLift > 0.45f && this.exteriorLiftTarget > 0.5f) {
+            Matrix4f viewMat = buildPreviewMatrix();
+            Vector3f v = new Vector3f();
+            for (HexapodModelBoundsLoader.SlotBounds slot : HexapodModelBoundsLoader.getSlots()) {
+                Vec3 lc = slot.localCenter();
+                v.set((float) lc.x, (float) (lc.y + slot.height() * 0.5 + 0.08), (float) lc.z);
+                viewMat.transformPosition(v);
+
+                boolean isSel = slot.slotName().equals(this.selectedSlot);
+                boolean isHov = slot.slotName().equals(this.hoveredSlot);
+                String tag = switch (slot.slotName()) {
+                    case "slot_battery" -> "🔋 バッテリー" + (this.previewEntity != null && this.previewEntity.hasBattery() ? " [装着済]" : " [空]");
+                    case "slot_motor" -> "⚙ モーター" + (this.previewEntity != null && this.previewEntity.getMotorTier() > 0 ? " [Tier " + this.previewEntity.getMotorTier() + "]" : " [空]");
+                    case "weapon_top" -> "🔫 上面武装 [準備中]";
+                    default -> slot.displayName();
+                };
+
+                int tw = this.font.width(tag);
+                int lx = (int) v.x - tw / 2;
+                int ly = (int) v.y - 12;
+                int bg = isSel ? 0xDD0284C7 : (isHov ? 0xDDCA8A04 : 0xAA0F172A);
+                int border = isSel ? 0xFF38BDF8 : (isHov ? 0xFFFDE047 : 0x88475569);
+                graphics.fill(lx - 4, ly - 2, lx + tw + 4, ly + 11, bg);
+                graphics.renderOutline(lx - 4, ly - 2, tw + 8, 13, border);
+                graphics.drawString(this.font, tag, lx, ly, 0xFFFFFF, false);
+            }
+        }
+
+        // 6. 右側パーツ交換パネル背景
+        int panelW = 205;
+        int panelX = this.width - panelW - 14;
+        graphics.fill(panelX - 4, 14, panelX + panelW + 4, this.height - 14, 0xCC0F172A);
+        graphics.renderOutline(panelX - 4, 14, panelW + 8, this.height - 28, 0xFF334155);
+
+        graphics.drawString(this.font, "§b§l[ 選択部位のパーツ換装 ]", panelX + 8, 24, 0xFFFFFF, true);
+
+        if (this.exteriorLiftTarget < 0.5f) {
+            graphics.drawString(this.font, "§a外装カバー装着状態", panelX + 8, 48, 0x4ADE80, false);
+            graphics.drawString(this.font, "§7再調整したい場合は下の", panelX + 8, 66, 0x94A3B8, false);
+            graphics.drawString(this.font, "§7「外装をもう一度開く」を押してください", panelX + 8, 78, 0x94A3B8, false);
+        } else if (this.selectedSlot == null) {
+            graphics.drawString(this.font, "§e◀ 左の3Dモデル上で", panelX + 8, 48, 0xFDE047, false);
+            graphics.drawString(this.font, "§e   ハイライト部位をクリック！", panelX + 8, 62, 0xFDE047, false);
+            graphics.drawString(this.font, "§7・バッテリー (slot_battery)", panelX + 8, 86, 0xCBD5E1, false);
+            graphics.drawString(this.font, "§7・モーター (slot_motor)", panelX + 8, 100, 0xCBD5E1, false);
+            graphics.drawString(this.font, "§8・上面武装 (weapon_top: 次期実装)", panelX + 8, 114, 0x64748B, false);
+        } else {
+            String slotTitle = switch (this.selectedSlot) {
+                case "slot_battery" -> "🔋 バッテリー スロット";
+                case "slot_motor" -> "⚙ モーター スロット";
+                case "weapon_top" -> "🔫 上面武装スロット (準備中)";
+                default -> this.selectedSlot;
+            };
+            graphics.drawString(this.font, "§f§l" + slotTitle, panelX + 8, 46, 0xFFFFFF, false);
+
+            String currentDesc = "未装着";
+            if ("slot_battery".equals(this.selectedSlot) && this.previewEntity != null && this.previewEntity.hasBattery()) {
+                currentDesc = "装着済 (" + this.previewEntity.getBatteryRemaining() + "/" + this.previewEntity.getBatteryMax() + ")";
+            } else if ("slot_motor".equals(this.selectedSlot) && this.previewEntity != null && this.previewEntity.getMotorTier() > 0) {
+                currentDesc = "装着済 (Tier " + this.previewEntity.getMotorTier() + ")";
+            } else if ("weapon_top".equals(this.selectedSlot)) {
+                currentDesc = "次期フェーズで武装実装予定";
+            }
+            graphics.drawString(this.font, "§7現在: §a" + currentDesc, panelX + 8, 64, 0x4ADE80, false);
+
+            if ("slot_battery".equals(this.selectedSlot) || "slot_motor".equals(this.selectedSlot)) {
+                graphics.drawString(this.font, "§7手持ちパーツから選んで換装:", panelX + 8, 110, 0x94A3B8, false);
+                if (this.partActionButtons.isEmpty()) {
+                    graphics.drawString(this.font, "§8インベントリに対応する", panelX + 8, 134, 0x94A3B8, false);
+                    graphics.drawString(this.font, "§8パーツがありません", panelX + 8, 148, 0x94A3B8, false);
+                }
+            }
+        }
+
+        // 7. ウィジェット（ボタン）描画
+        super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private static void renderHexapodInGui(GuiGraphics graphics, int centerX, int centerY, float scale, float yaw, float pitch, RcHexapodEntity entity) {
+        PoseStack poseStack = graphics.pose();
+        poseStack.pushPose();
+        poseStack.translate(centerX, centerY, 150.0);
+        poseStack.scale(scale, -scale, scale);
+        poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+        poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+
+        RenderSystem.enableDepthTest();
+        var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        dispatcher.setRenderShadow(false);
+        dispatcher.render(entity, 0.0, 0.0, 0.0, 0.0F, 1.0F, poseStack, graphics.bufferSource(), 15728880);
+        graphics.flush();
+        dispatcher.setRenderShadow(true);
+        RenderSystem.disableDepthTest();
+
+        poseStack.popPose();
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        int panelW = 205;
+        if (button == 0 && mouseX < this.width - panelW - 20) {
+            this.isDragging = true;
+            this.dragMoved = false;
+            this.lastMouseX = mouseX;
+            this.lastMouseY = mouseY;
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.isDragging && button == 0) {
+            double dx = mouseX - this.lastMouseX;
+            double dy = mouseY - this.lastMouseY;
+            if (Math.abs(dx) > 2.0 || Math.abs(dy) > 2.0) {
+                this.dragMoved = true;
+            }
+            this.previewYaw += (float) dx * 0.7f;
+            this.previewPitch = Mth.clamp(this.previewPitch + (float) dy * 0.5f, -30.0f, 75.0f);
+            this.lastMouseX = mouseX;
+            this.lastMouseY = mouseY;
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.isDragging && button == 0) {
+            this.isDragging = false;
+            if (!this.dragMoved) {
+                // ドラッグせずにクリックした場合 ➜ 3D部位ヒット判定でスロット選択！
+                String clickedSlot = pickSlotAtMouse(mouseX, mouseY);
+                if (clickedSlot != null) {
+                    this.selectedSlot = clickedSlot;
+                    this.statusMessage = clickedSlot + " を選択しました。右側パネルからパーツを交換できます";
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.2f, 0.5f));
+                    rebuildPartActionButtons();
+                }
+            }
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        this.previewZoom = Mth.clamp(this.previewZoom + (float) scrollY * 10.0f, 45.0f, 180.0f);
+        return true;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}

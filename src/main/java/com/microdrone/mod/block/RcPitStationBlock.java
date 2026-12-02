@@ -157,6 +157,7 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                 || item instanceof RcBoatItem
                 || item instanceof RcSubmarineItem
                 || item instanceof RcTankItem
+                || item instanceof RcHexapodItem
                 || item instanceof DroneSpawnItem;
     }
 

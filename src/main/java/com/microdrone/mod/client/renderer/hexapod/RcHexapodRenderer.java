@@ -34,7 +34,10 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
         // 視覚的デバッグ描画 (モデルと同一の補間・回転マトリクス内で描画し、旋回・移動に100%追従)
-        if (entity.isDebugMode()) {
+        if (entity.isPitPreview) {
+            // ピット作業台3D整備モード: 交換可能部位(slot_battery / slot_motor / weapon_top)のハイライト枠と仮パーツを描画
+            HexapodDebugRenderer.renderPitSlots(entity, poseStack, bufferSource);
+        } else if (entity.isDebugMode()) {
             HexapodDebugRenderer.render(entity, poseStack, bufferSource);
         }
 

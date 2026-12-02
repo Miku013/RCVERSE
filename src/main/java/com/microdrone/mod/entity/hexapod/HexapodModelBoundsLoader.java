@@ -50,6 +50,18 @@ public class HexapodModelBoundsLoader {
             Vec3 localCenter
     ) {}
 
+    /**
+     * 作業台でのパーツ交換用スロット部位（slot_battery / slot_motor / weapon_*）の3D座標・サイズ
+     */
+    public record SlotBounds(
+            String slotName,
+            String displayName,
+            double width,
+            double height,
+            double length,
+            Vec3 localCenter
+    ) {}
+
     // フォールバック用デフォルト実寸 (rc_hexapod.geo.json の body 実測値)
     private static final PartBounds FALLBACK_BODY = new PartBounds(
             "body",
@@ -60,7 +72,13 @@ public class HexapodModelBoundsLoader {
             new Vec3(0.0, 0.6875, -0.0625)
     );
 
+    private static final List<SlotBounds> FALLBACK_SLOTS = List.of(
+            new SlotBounds("slot_battery", "バッテリー (Battery)", 0.30, 0.16, 0.26, new Vec3(0.0, 0.75, -0.4375)),
+            new SlotBounds("slot_motor", "モーター (Motor)", 0.26, 0.16, 0.26, new Vec3(0.0, 0.75, 0.0))
+    );
+
     private static volatile List<PartBounds> cachedParts = null;
+    private static volatile List<SlotBounds> cachedSlots = null;
     private static final AtomicLong VERSION = new AtomicLong(1L);
 
     /**
@@ -81,16 +99,28 @@ public class HexapodModelBoundsLoader {
     }
 
     /**
+     * 作業台での交換可能スロット一覧を取得 (slot_battery / slot_motor / weapon_*)
+     */
+    public static List<SlotBounds> getSlots() {
+        if (cachedSlots == null) {
+            loadBuiltinDefault();
+        }
+        return cachedSlots;
+    }
+
+    /**
      * MOD内蔵の rc_hexapod.geo.json を ClassLoader から読み込んでキャッシュを初期化
      */
     public static synchronized void loadBuiltinDefault() {
         try (InputStream is = HexapodModelBoundsLoader.class.getResourceAsStream(BUILTIN_MODEL_PATH)) {
             if (is != null) {
-                List<PartBounds> parsed = parseGeoJson(is);
-                if (!parsed.isEmpty()) {
-                    cachedParts = Collections.unmodifiableList(parsed);
+                ParsedModel parsed = parseGeoJson(is);
+                if (!parsed.parts().isEmpty()) {
+                    cachedParts = Collections.unmodifiableList(parsed.parts());
+                    cachedSlots = parsed.slots().isEmpty() ? FALLBACK_SLOTS : Collections.unmodifiableList(parsed.slots());
                     VERSION.incrementAndGet();
-                    MicroDroneMod.LOGGER.info("[HexapodModelBoundsLoader] Loaded builtin model bounds: {} part(s)", parsed.size());
+                    MicroDroneMod.LOGGER.info("[HexapodModelBoundsLoader] Loaded builtin model bounds: {} part(s), {} slot(s)",
+                            parsed.parts().size(), cachedSlots.size());
                     return;
                 }
             }
@@ -98,6 +128,7 @@ public class HexapodModelBoundsLoader {
             MicroDroneMod.LOGGER.warn("[HexapodModelBoundsLoader] Failed to load builtin geo.json, using fallback: {}", e.getMessage());
         }
         cachedParts = List.of(FALLBACK_BODY);
+        cachedSlots = FALLBACK_SLOTS;
         VERSION.incrementAndGet();
     }
 
@@ -111,11 +142,12 @@ public class HexapodModelBoundsLoader {
             return;
         }
         try {
-            List<PartBounds> parsed = parseGeoJson(stream);
-            if (!parsed.isEmpty()) {
-                cachedParts = Collections.unmodifiableList(parsed);
+            ParsedModel parsed = parseGeoJson(stream);
+            if (!parsed.parts().isEmpty()) {
+                cachedParts = Collections.unmodifiableList(parsed.parts());
+                cachedSlots = parsed.slots().isEmpty() ? FALLBACK_SLOTS : Collections.unmodifiableList(parsed.slots());
                 VERSION.incrementAndGet();
-                for (PartBounds p : parsed) {
+                for (PartBounds p : parsed.parts()) {
                     MicroDroneMod.LOGGER.info(
                             "[HexapodModelBoundsLoader] Updated '{}' (weapon={}) from {}: size=({}, {}, {}), center=({}, {}, {})",
                             p.partName(), p.isWeapon(), sourceDesc,
@@ -134,10 +166,12 @@ public class HexapodModelBoundsLoader {
         }
     }
 
+    private record ParsedModel(List<PartBounds> parts, List<SlotBounds> slots) {}
+
     /**
-     * Bedrock 1.12.0 .geo.json を解析し、body 部位および weapon_* 部位の外接ボックスを算出
+     * Bedrock 1.12.0 .geo.json を解析し、body/weapon_* の外接ボックスと slot_* 交換部位を算出
      */
-    private static List<PartBounds> parseGeoJson(InputStream stream) {
+    private static ParsedModel parseGeoJson(InputStream stream) {
         JsonObject root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
         JsonArray bones = null;
         if (root.has("minecraft:geometry")) {
@@ -149,7 +183,7 @@ public class HexapodModelBoundsLoader {
             bones = root.getAsJsonArray("bones");
         }
         if (bones == null) {
-            return Collections.emptyList();
+            return new ParsedModel(Collections.emptyList(), Collections.emptyList());
         }
 
         // 1. ボーンマップ構築
@@ -260,7 +294,85 @@ public class HexapodModelBoundsLoader {
             result.add(new PartBounds(entry.getKey(), acc.isWeapon, w, h, l, new Vec3(cx, cy, cz)));
         }
 
-        return result;
+        // 5. 作業台での交換スロット (slot_battery / slot_motor / weapon_*) を自動抽出
+        // キューブがある場合はその外接サイズ、キューブが無い場合はピボット座標を中心にデフォルトサイズを生成
+        List<SlotBounds> slots = new ArrayList<>();
+        for (Map.Entry<String, JsonObject> entry : boneMap.entrySet()) {
+            String bName = entry.getKey();
+            String lower = bName.toLowerCase(Locale.ROOT);
+            if (!lower.startsWith("slot_") && !lower.startsWith("weapon_")) continue;
+
+            JsonObject boneObj = entry.getValue();
+            Matrix4f boneMat = boneMatrices.getOrDefault(bName, new Matrix4f().identity());
+            BoundsAccumulator sAcc = new BoundsAccumulator(lower.startsWith("weapon_"));
+
+            if (boneObj.has("cubes")) {
+                JsonArray cubes = boneObj.getAsJsonArray("cubes");
+                for (JsonElement cElem : cubes) {
+                    if (!cElem.isJsonObject()) continue;
+                    JsonObject cube = cElem.getAsJsonObject();
+                    if (!cube.has("origin") || !cube.has("size")) continue;
+                    JsonArray orig = cube.getAsJsonArray("origin");
+                    JsonArray size = cube.getAsJsonArray("size");
+                    if (orig.size() < 3 || size.size() < 3) continue;
+                    float ox = orig.get(0).getAsFloat(), oy = orig.get(1).getAsFloat(), oz = orig.get(2).getAsFloat();
+                    float sx = size.get(0).getAsFloat(), sy = size.get(1).getAsFloat(), sz = size.get(2).getAsFloat();
+                    float[] xs = {ox, ox + sx};
+                    float[] ys = {oy, oy + sy};
+                    float[] zs = {oz, oz + sz};
+                    Vector3f v = new Vector3f();
+                    for (float vx : xs) {
+                        for (float vy : ys) {
+                            for (float vz : zs) {
+                                v.set(vx, vy, vz);
+                                boneMat.transformPosition(v);
+                                sAcc.include(-v.x / 16.0, v.y / 16.0, v.z / 16.0);
+                            }
+                        }
+                    }
+                }
+            }
+
+            double sw, sh, sl, scx, scy, scz;
+            if (sAcc.hasPoints) {
+                sw = Math.max(0.18, sAcc.maxX - sAcc.minX);
+                sh = Math.max(0.14, sAcc.maxY - sAcc.minY);
+                sl = Math.max(0.18, sAcc.maxZ - sAcc.minZ);
+                scx = (sAcc.minX + sAcc.maxX) * 0.5;
+                scy = (sAcc.minY + sAcc.maxY) * 0.5;
+                scz = (sAcc.minZ + sAcc.maxZ) * 0.5;
+            } else if (boneObj.has("pivot")) {
+                JsonArray piv = boneObj.getAsJsonArray("pivot");
+                Vector3f pv = new Vector3f(
+                        piv.size() > 0 ? piv.get(0).getAsFloat() : 0.0f,
+                        piv.size() > 1 ? piv.get(1).getAsFloat() : 12.0f,
+                        piv.size() > 2 ? piv.get(2).getAsFloat() : 0.0f
+                );
+                boneMat.transformPosition(pv);
+                scx = -pv.x / 16.0;
+                scy = pv.y / 16.0;
+                scz = pv.z / 16.0;
+                if ("slot_battery".equals(lower)) {
+                    sw = 0.30; sh = 0.16; sl = 0.26;
+                } else if ("slot_motor".equals(lower)) {
+                    sw = 0.26; sh = 0.16; sl = 0.26;
+                } else {
+                    sw = 0.22; sh = 0.16; sl = 0.22;
+                }
+            } else {
+                continue;
+            }
+
+            String label = switch (lower) {
+                case "slot_battery" -> "バッテリー (Battery)";
+                case "slot_motor" -> "モーター (Motor)";
+                case "weapon_top" -> "上面武装マウント (Weapon Top)";
+                default -> bName;
+            };
+            slots.add(new SlotBounds(lower, label, sw, sh, sl, new Vec3(scx, scy, scz)));
+        }
+
+        return new ParsedModel(result, slots);
     }
 
     /**

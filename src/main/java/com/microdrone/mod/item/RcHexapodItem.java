@@ -44,6 +44,7 @@ public class RcHexapodItem extends Item {
             float yaw = context.getRotation();
             hexapod.moveTo(x, y, z, yaw, 0.0f);
             hexapod.setYHeadRot(yaw);
+            hexapod.loadPartsFromItem(itemStack, serverLevel.registryAccess());
 
             serverLevel.addFreshEntity(hexapod);
             level.playSound(null, spawnPos, SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.BLOCKS, 1.0f, 1.0f);

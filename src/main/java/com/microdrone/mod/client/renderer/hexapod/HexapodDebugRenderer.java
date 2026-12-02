@@ -164,6 +164,76 @@ public class HexapodDebugRenderer {
         }
     }
 
+    /**
+     * ピット作業台3D分解整備モード専用描画:
+     * 外装がリフトアップして露出した交換可能スロット (slot_battery / slot_motor / weapon_top) の
+     * 仮想当たり判定ハイライト枠と、装着中パーツの簡易3Dモデル(仮ボックス)を描画する
+     */
+    public static void renderPitSlots(RcHexapodEntity hexapod, PoseStack poseStack, MultiBufferSource bufferSource) {
+        VertexConsumer consumer = bufferSource.getBuffer(DEBUG_LINES);
+        PoseStack.Pose pose = poseStack.last();
+
+        // 外装が半分以上開いてから交換可能部位をハイライト表示 (外装リフト演出との連動)
+        float alphaScale = net.minecraft.util.Mth.clamp((hexapod.exteriorLiftOffset - 0.15f) / 0.5f, 0.0f, 1.0f);
+        if (alphaScale <= 0.01f) return;
+
+        for (com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.SlotBounds slot :
+                com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.getSlots()) {
+            Vec3 lc = slot.localCenter();
+            double hw = slot.width() * 0.5;
+            double hh = slot.height() * 0.5;
+            double hl = slot.length() * 0.5;
+
+            boolean isSelected = slot.slotName().equals(hexapod.pitSelectedSlot);
+            boolean isHovered = slot.slotName().equals(hexapod.pitHoveredSlot);
+            boolean isInstalled = ("slot_battery".equals(slot.slotName()) && hexapod.hasBattery())
+                    || ("slot_motor".equals(slot.slotName()) && hexapod.getMotorTier() > 0);
+
+            // 1. 交換可能部位のハイライト枠 (選択中=ネオンシアン, ホバー=明るい黄色, 装着済=緑, 空=白シアン)
+            float r, g, b;
+            if (isSelected) {
+                r = 0.1f; g = 0.95f; b = 1.0f;
+            } else if (isHovered) {
+                r = 1.0f; g = 0.92f; b = 0.2f;
+            } else if ("weapon_top".equals(slot.slotName())) {
+                r = 1.0f; g = 0.55f; b = 0.15f;
+            } else if (isInstalled) {
+                r = 0.25f; g = 0.95f; b = 0.45f;
+            } else {
+                r = 0.7f; g = 0.85f; b = 1.0f;
+            }
+
+            double pad = (isSelected || isHovered) ? 0.018 : 0.005;
+            renderBoundingBox(
+                    pose, consumer,
+                    lc.x - hw - pad, lc.y - hh - pad, lc.z - hl - pad,
+                    lc.x + hw + pad, lc.y + hh + pad, lc.z + hl + pad,
+                    r, g, b, 0.95f * alphaScale
+            );
+
+            // 2. 装着中の簡易3Dパーツモデル (仮の立体パーツフレーム＋対角線クロス)
+            if (isInstalled) {
+                double iw = hw * 0.78;
+                double ih = hh * 0.72;
+                double il = hl * 0.78;
+                float pr = "slot_motor".equals(slot.slotName()) ? 1.0f : 0.15f;
+                float pg = "slot_motor".equals(slot.slotName()) ? 0.65f : 0.90f;
+                float pb = "slot_motor".equals(slot.slotName()) ? 0.10f : 0.95f;
+                renderBoundingBox(
+                        pose, consumer,
+                        lc.x - iw, lc.y - ih, lc.z - il,
+                        lc.x + iw, lc.y + ih, lc.z + il,
+                        pr, pg, pb, 0.95f * alphaScale
+                );
+                // パーツ実体を示す内部対角ライン
+                line(pose, consumer, new Vec3(lc.x - iw, lc.y - ih, lc.z - il), new Vec3(lc.x + iw, lc.y + ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
+                line(pose, consumer, new Vec3(lc.x + iw, lc.y - ih, lc.z - il), new Vec3(lc.x - iw, lc.y + ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
+                line(pose, consumer, new Vec3(lc.x - iw, lc.y + ih, lc.z - il), new Vec3(lc.x + iw, lc.y - ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
+                line(pose, consumer, new Vec3(lc.x + iw, lc.y + ih, lc.z - il), new Vec3(lc.x - iw, lc.y - ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
+            }
+        }
+    }
+
     private static void renderBoundingBox(PoseStack.Pose pose, VertexConsumer consumer,
                                           double minX, double minY, double minZ,
                                           double maxX, double maxY, double maxZ,
