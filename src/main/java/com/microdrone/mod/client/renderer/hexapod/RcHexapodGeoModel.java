@@ -52,11 +52,7 @@ public class RcHexapodGeoModel extends GeoModel<RcHexapodEntity> {
             bodyBone.setRotZ(baseRotZ - animatable.bodyRoll * Mth.DEG_TO_RAD);
         }
 
-        // 0.5 外装カバー(exterior)の自動リフトアップ演出 (ピット分解整備画面用)
-        GeoBone exteriorBone = this.getAnimationProcessor().getBone("exterior");
-        if (exteriorBone != null) {
-            exteriorBone.setPosY(animatable.exteriorLiftOffset * 14.0f);
-        }
+        // ※ 外装カバー(exterior)の上昇＋フェードアウト演出は RcHexapodRenderer.renderRecursively 側で一元制御
 
         // 6本の脚のボーン角度を反映
         // 注意: GeckoLib 4では setRot はモデルの初期回転(initialSnapshot)に加算されるため、

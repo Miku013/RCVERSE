@@ -278,11 +278,15 @@ public class HexapodPitStationScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        // 外装リフトアップ／閉鎖の滑らかなイージングアニメーション
+        // 外装リフトアップ／閉鎖の滑らかなイージングアニメーション（上昇フェードアウト／下降フェードインが視認しやすい速度）
         float prev = this.exteriorLift;
-        this.exteriorLift += (this.exteriorLiftTarget - this.exteriorLift) * 0.22f;
+        this.exteriorLift += (this.exteriorLiftTarget - this.exteriorLift) * 0.11f;
         if (Math.abs(this.exteriorLiftTarget - this.exteriorLift) < 0.008f) {
             this.exteriorLift = this.exteriorLiftTarget;
+        }
+
+        if (this.exteriorLiftTarget > 0.5f && this.exteriorLift >= 0.95f && prev < 0.95f) {
+            this.statusMessage = "✔ 外装を取り外しました。交換したい部位を3Dモデル上でクリックしてください";
         }
 
         if (this.exteriorLiftTarget < 0.1f && this.exteriorLift <= 0.02f && !this.closeSoundPlayed && prev > 0.02f) {
