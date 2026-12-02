@@ -359,7 +359,8 @@ public class HexapodPitStationScreen extends Screen {
     }
 
     /**
-     * 3D描画と100%同一の変換行列を構築 (スクリーン投影ヒットテスト・ラベル表示用)
+     * 3D描画と100%同一の変換行列を構築 (スクリーン投影ヒットテスト用)
+     * ※ RcHexapodRenderer (180°) + GeckoLibモデル本体 (180°) = 正味0° と一致
      */
     private Matrix4f buildPreviewMatrix() {
         Matrix4f mat = new Matrix4f();
@@ -367,8 +368,6 @@ public class HexapodPitStationScreen extends Screen {
         mat.scale(this.previewZoom, -this.previewZoom, this.previewZoom);
         mat.rotate(Axis.XP.rotationDegrees(this.previewPitch));
         mat.rotate(Axis.YP.rotationDegrees(this.previewYaw));
-        // RcHexapodRenderer 内の正面合わせ回転 (180 - 0 = 180度) と一致
-        mat.rotate(Axis.YP.rotationDegrees(180.0f));
         return mat;
     }
 
@@ -402,32 +401,31 @@ public class HexapodPitStationScreen extends Screen {
             renderHexapodInGui(graphics, this.viewCenterX, this.viewCenterY, this.previewZoom, this.previewYaw, this.previewPitch, this.previewEntity);
         }
 
-        // 5. 3Dスロット位置にフローティングラベルを描画 (外装開放時のみ)
+        // 5. 選択中またはホバー中の部位ラベルを3Dビューポート上部（ヘッダー直下）に見やすく表示
         if (this.exteriorLift > 0.45f && this.exteriorLiftTarget > 0.5f) {
-            Matrix4f viewMat = buildPreviewMatrix();
-            Vector3f v = new Vector3f();
-            for (HexapodModelBoundsLoader.SlotBounds slot : HexapodModelBoundsLoader.getSlots()) {
-                Vec3 lc = slot.localCenter();
-                v.set((float) lc.x, (float) (lc.y + slot.height() * 0.5 + 0.08), (float) lc.z);
-                viewMat.transformPosition(v);
-
-                boolean isSel = slot.slotName().equals(this.selectedSlot);
-                boolean isHov = slot.slotName().equals(this.hoveredSlot);
-                String tag = switch (slot.slotName()) {
-                    case "slot_battery" -> "🔋 バッテリー" + (this.previewEntity != null && this.previewEntity.hasBattery() ? " [装着済]" : " [空]");
-                    case "slot_motor" -> "⚙ モーター" + (this.previewEntity != null && this.previewEntity.getMotorTier() > 0 ? " [Tier " + this.previewEntity.getMotorTier() + "]" : " [空]");
-                    case "weapon_top" -> "🔫 上面武装 [準備中]";
-                    default -> slot.displayName();
+            String displaySlot = (this.hoveredSlot != null) ? this.hoveredSlot : this.selectedSlot;
+            if (displaySlot != null) {
+                boolean isSel = displaySlot.equals(this.selectedSlot);
+                String prefix = isSel ? "§b[選択中] §f" : "§e[部位] §f";
+                String slotDesc = switch (displaySlot) {
+                    case "slot_battery" -> "🔋 バッテリー" + (this.previewEntity != null && this.previewEntity.hasBattery() ? " §a[装着済]" : " §7[空]");
+                    case "slot_motor" -> "⚙ モーター" + (this.previewEntity != null && this.previewEntity.getMotorTier() > 0 ? " §a[Tier " + this.previewEntity.getMotorTier() + "]" : " §7[空]");
+                    case "weapon_top" -> "🔫 上面武装 §8[準備中]";
+                    default -> displaySlot;
                 };
+                String banner = prefix + slotDesc;
+                int tw = this.font.width(banner);
+                int bx = 16;
+                int by = 46;
+                int bg = isSel ? 0xDD0C4A6E : 0xDD422006;
+                int border = isSel ? 0xFF38BDF8 : 0xFFFDE047;
 
-                int tw = this.font.width(tag);
-                int lx = (int) v.x - tw / 2;
-                int ly = (int) v.y - 12;
-                int bg = isSel ? 0xDD0284C7 : (isHov ? 0xDDCA8A04 : 0xAA0F172A);
-                int border = isSel ? 0xFF38BDF8 : (isHov ? 0xFFFDE047 : 0x88475569);
-                graphics.fill(lx - 4, ly - 2, lx + tw + 4, ly + 11, bg);
-                graphics.renderOutline(lx - 4, ly - 2, tw + 8, 13, border);
-                graphics.drawString(this.font, tag, lx, ly, 0xFFFFFF, false);
+                graphics.pose().pushPose();
+                graphics.pose().translate(0, 0, 250.0f);
+                graphics.fill(bx - 5, by - 3, bx + tw + 6, by + 12, bg);
+                graphics.renderOutline(bx - 5, by - 3, tw + 11, 15, border);
+                graphics.drawString(this.font, banner, bx, by, 0xFFFFFF, true);
+                graphics.pose().popPose();
             }
         }
 
