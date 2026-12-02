@@ -13,10 +13,16 @@
 
 <p align="center">
   <a href="https://youtu.be/rsyY97cwt14" target="_blank">
-    <img src="https://img.shields.io/badge/YouTube-Watch%20Official%20Guide-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch on YouTube">
+    <img src="https://img.shields.io/badge/YouTube-Official%20Guide-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Official Guide on YouTube">
   </a>
-  <a href="https://miku013.github.io/RCVERSE/" target="_blank">
+  <a href="https://youtu.be/iaACh1-uDP8" target="_blank">
+    <img src="https://img.shields.io/badge/YouTube-Custom%20Model%20Tutorial-E11D48?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Custom Model Tutorial on YouTube">
+  </a>
+  <a href="https://miku013.github.io/RCVERSE/index_en.html" target="_blank">
     <img src="https://img.shields.io/badge/Official%20Wiki-Visit%20Website-0284c7?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Official Wiki">
+  </a>
+  <a href="https://miku013.github.io/RCVERSE/bones_en.html" target="_blank">
+    <img src="https://img.shields.io/badge/Blockbench-Bone%20Trees-0ea5e9?style=for-the-badge&logo=cube&logoColor=white" alt="Blockbench Bone Structure Trees">
   </a>
   <a href="https://github.com/Miku013/RCVERSE" target="_blank">
     <img src="https://img.shields.io/badge/GitHub-Source%20Code-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
@@ -117,8 +123,17 @@
   RCVERSE allows you to create custom 3D models in <strong>Blockbench</strong> and load them via standard Resource Packs and JSON configs without recompiling the mod!
 </p>
 
+<p align="center">
+  <a href="https://youtu.be/iaACh1-uDP8" target="_blank">
+    <img src="https://img.youtube.com/vi/iaACh1-uDP8/maxresdefault.jpg" width="80%" style="border-radius: 8px;" alt="How to Add Custom Vehicles to RCVerse Tutorial Thumbnail">
+    <br>
+    <strong>▶️ Click to Watch the Step-by-Step Custom Vehicle Tutorial on YouTube!</strong>
+  </a>
+</p>
+
 <ul>
-  <li>📦 <strong>Starter Template Kits Available</strong>: Download official starter kits for RC Cars and RC Tanks right from our <a href="https://miku013.github.io/RCVERSE/#custom-models">Official Website</a>.</li>
+  <li>🌳 <strong>Blockbench Bone Structure Reference</strong>: Check the minimal required bone hierarchy for every vehicle type on our <a href="https://miku013.github.io/RCVERSE/bones_en.html">Bone Structure Trees Page</a>.</li>
+  <li>📦 <strong>Starter Template Kits Available</strong>: Download official starter kits for RC Cars and RC Tanks right from our <a href="https://miku013.github.io/RCVERSE/index_en.html#custom-models">Official Website</a>.</li>
   <li>✨ <strong>Instant Anvil Renaming</strong>: Rename any RC vehicle on an Anvil to your custom model ID, and it instantly transforms in-game!</li>
 </ul>
 
@@ -136,6 +151,6 @@
 <hr>
 
 <p align="center">
-  🌐 <strong>For detailed tutorials, item recipes, and custom model templates, visit our <a href="https://miku013.github.io/RCVERSE/">Official Wiki</a>!</strong>
+  🌐 <strong>For detailed tutorials, item recipes, bone trees, and custom model templates, visit our <a href="https://miku013.github.io/RCVERSE/index_en.html">Official Website (EN)</a>!</strong>
 </p>
 ```
