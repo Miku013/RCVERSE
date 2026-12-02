@@ -373,6 +373,12 @@ public class HexapodPitStationScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Minecraft 1.21.1 標準のメニューブラー（ぼかしシェーダー）が3Dモデルやテキストに被るのを防ぐため無効化
+        // 背景グラデーションは render() 先頭で描画する
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // 1. 暗めのガレージ風半透明背景
         graphics.fillGradient(0, 0, this.width, this.height, 0xD8090F1D, 0xE8060A14);
