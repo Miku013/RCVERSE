@@ -66,8 +66,20 @@ public class HexapodPitStationScreen extends Screen {
     private String selectedSlot = null;
     private String statusMessage = "外装をリフトアップ中… 交換したい部位を3Dモデル上でクリックしてください";
 
-    // 右側パーツ選択パネル用ボタン
-    private final List<Button> partActionButtons = new ArrayList<>();
+    // 右側パーツ選択パネル用ボタン・スクロール管理
+    private static final int PANEL_W = 205;
+    private static final int PART_ITEM_H = 26;
+    private static final int PART_ITEM_GAP = 3;
+
+    private record PartListEntry(Button button, ItemStack stack, String titleLine, String subLine) {}
+
+    private Button removePartButton = null;
+    private final List<PartListEntry> partListEntries = new ArrayList<>();
+    private double partScrollAmount = 0.0;
+    private int partMaxScroll = 0;
+    private boolean isScrollingPartBar = false;
+    private String lastInventorySignature = "";
+
     private Button completeCoverButton;
     private Button takeOutButton;
     private Button exitButton;
@@ -168,52 +180,101 @@ public class HexapodPitStationScreen extends Screen {
     }
 
     /**
-     * 選択中のスロットに応じて、プレイヤー手持ちの対応パーツボタン一覧を再構築
+     * スクロール可能な手持ちパーツ一覧の上端Y座標を計算
+     */
+    private int getPartListHeaderY() {
+        return (this.removePartButton != null) ? 104 : 80;
+    }
+
+    private int getPartListTop() {
+        return getPartListHeaderY() + 13;
+    }
+
+    private int getPartListBottom() {
+        return Math.max(getPartListTop() + 28, this.height - 90);
+    }
+
+    /**
+     * インベントリ内の対応パーツ構成スナップショットを生成（サーバー同期後の自動一覧更新検知用）
+     */
+    private String computeInventorySignature() {
+        if (this.selectedSlot == null || this.exteriorLiftTarget < 0.5f) return "";
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return "";
+        boolean isBattery = "slot_battery".equals(this.selectedSlot);
+        boolean isMotor = "slot_motor".equals(this.selectedSlot);
+        if (!isBattery && !isMotor) return this.selectedSlot;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(this.selectedSlot).append('|');
+        if (this.previewEntity != null) {
+            sb.append(this.previewEntity.hasBattery()).append(',').append(this.previewEntity.getMotorTier()).append('|');
+        }
+        Inventory inv = mc.player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            boolean match = (isBattery && st.getItem() instanceof DroneBatteryItem)
+                    || (isMotor && st.getItem() instanceof DroneMotorItem);
+            if (match) {
+                sb.append(i).append(':')
+                        .append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem())).append(':')
+                        .append(st.getCount()).append(':')
+                        .append(st.getDamageValue()).append(';');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 選択中のスロットに応じて、プレイヤー手持ちの対応パーツ一覧（全件・スクロール対応）を再構築
      */
     private void rebuildPartActionButtons() {
-        for (Button b : this.partActionButtons) {
-            this.removeWidget(b);
+        if (this.removePartButton != null) {
+            this.removeWidget(this.removePartButton);
+            this.removePartButton = null;
         }
-        this.partActionButtons.clear();
+        for (PartListEntry entry : this.partListEntries) {
+            this.removeWidget(entry.button());
+        }
+        this.partListEntries.clear();
+        this.partMaxScroll = 0;
 
         if (this.selectedSlot == null || this.exteriorLiftTarget < 0.5f) {
+            this.partScrollAmount = 0.0;
+            this.lastInventorySignature = "";
             return;
         }
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        int panelW = 205;
-        int panelX = this.width - panelW - 14;
-        int listY = 128;
-
+        int panelX = this.width - PANEL_W - 14;
         boolean isBattery = "slot_battery".equals(this.selectedSlot);
         boolean isMotor = "slot_motor".equals(this.selectedSlot);
 
         if (!isBattery && !isMotor) {
-            // weapon_top 等（将来の武装スロット）
+            this.partScrollAmount = 0.0;
+            this.lastInventorySignature = computeInventorySignature();
             return;
         }
 
-        // 1. 取り外しボタン (現在パーツが装着されている場合)
+        // 1. 取り外しボタン (現在パーツが装着されている場合・上部固定配置)
         boolean currentlyInstalled = (isBattery && this.previewEntity != null && this.previewEntity.hasBattery())
                 || (isMotor && this.previewEntity != null && this.previewEntity.getMotorTier() > 0);
         if (currentlyInstalled) {
-            Button removeBtn = Button.builder(
-                    Component.literal("⏏ 現在のパーツを取り外す"),
+            this.removePartButton = Button.builder(
+                    Component.literal("§c⏏ §f現在のパーツを取り外す"),
                     btn -> applyPartSwap(this.selectedSlot, -1, ItemStack.EMPTY)
-            ).bounds(panelX + 8, listY, panelW - 16, 20).build();
-            this.addRenderableWidget(removeBtn);
-            this.partActionButtons.add(removeBtn);
-            listY += 26;
+            ).bounds(panelX + 6, 78, PANEL_W - 12, 20).build();
+            this.addRenderableWidget(this.removePartButton);
         }
 
-        // 2. プレイヤーインベントリ内の対応パーツ一覧を列挙
+        // 2. プレイヤーインベントリ内の対応パーツを全件認識して一覧化（上限なし・スクロール対応）
         Inventory inv = mc.player.getInventory();
-        int maxButtons = Math.max(1, (this.height - 96 - listY) / 24);
-        int shown = 0;
+        int btnW = PANEL_W - 22; // 右側にスクロールバー領域を確保
 
-        for (int i = 0; i < inv.getContainerSize() && shown < maxButtons; i++) {
+        for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
             if (st.isEmpty()) continue;
 
@@ -223,20 +284,63 @@ public class HexapodPitStationScreen extends Screen {
 
             final int invSlotIndex = i;
             final ItemStack itemCopy = st.copyWithCount(1);
-            String label = "🔧 " + st.getHoverName().getString();
-            if (st.getCount() > 1) {
-                label += " x" + st.getCount();
+
+            String baseName = st.getHoverName().getString();
+            String titleLine = (st.getCount() > 1) ? (baseName + " x" + st.getCount()) : baseName;
+            String subLine;
+            if (st.getItem() instanceof DroneBatteryItem bat) {
+                int rem = bat.getRemainingBlocks(st);
+                int max = bat.getMaxFlightBlocks();
+                int pct = (int) (bat.getRemainingPercentage(st) * 100.0f);
+                String color = pct > 50 ? "§a" : (pct > 20 ? "§e" : "§c");
+                subLine = color + "残量 " + rem + "/" + max + " (" + pct + "%)";
+            } else if (st.getItem() instanceof DroneMotorItem mot) {
+                String color = switch (mot.getTier()) {
+                    case 4 -> "§c";
+                    case 3 -> "§6";
+                    case 2 -> "§b";
+                    default -> "§7";
+                };
+                subLine = color + "Tier " + mot.getTier() + " §7/ " + String.format("%.1f m/s", mot.getDisplaySpeedMps());
+            } else {
+                subLine = "§7スロット #" + (i + 1);
             }
 
+            // シザー枠内でアイテムアイコン＋2行テキストを綺麗に自前描画するため、ボタン本体は addWidget のみ登録
             Button swapBtn = Button.builder(
-                    Component.literal(label),
+                    Component.empty(),
                     btn -> applyPartSwap(this.selectedSlot, invSlotIndex, itemCopy)
-            ).bounds(panelX + 8, listY, panelW - 16, 20).build();
-            this.addRenderableWidget(swapBtn);
-            this.partActionButtons.add(swapBtn);
+            ).bounds(panelX + 6, 0, btnW, PART_ITEM_H).build();
+            this.addWidget(swapBtn);
+            this.partListEntries.add(new PartListEntry(swapBtn, itemCopy, titleLine, subLine));
+        }
 
-            listY += 24;
-            shown++;
+        this.lastInventorySignature = computeInventorySignature();
+        updatePartListPositions();
+    }
+
+    /**
+     * スクロール量に応じて各パーツボタンのY座標と表示/有効状態を更新
+     */
+    private void updatePartListPositions() {
+        int listTop = getPartListTop();
+        int listBottom = getPartListBottom();
+        int visibleH = Math.max(1, listBottom - listTop);
+
+        int totalContentH = this.partListEntries.isEmpty()
+                ? 0
+                : this.partListEntries.size() * (PART_ITEM_H + PART_ITEM_GAP) - PART_ITEM_GAP + 6;
+        this.partMaxScroll = Math.max(0, totalContentH - visibleH);
+        this.partScrollAmount = Mth.clamp(this.partScrollAmount, 0.0, this.partMaxScroll);
+
+        int startY = listTop + 3 - (int) this.partScrollAmount;
+        for (int i = 0; i < this.partListEntries.size(); i++) {
+            Button btn = this.partListEntries.get(i).button();
+            int y = startY + i * (PART_ITEM_H + PART_ITEM_GAP);
+            btn.setY(y);
+            boolean visible = (y + btn.getHeight() > listTop) && (y < listBottom);
+            btn.visible = visible;
+            btn.active = visible;
         }
     }
 
@@ -300,6 +404,14 @@ public class HexapodPitStationScreen extends Screen {
             this.previewEntity.exteriorLiftOffset = this.exteriorLift;
             this.previewEntity.pitHoveredSlot = this.hoveredSlot;
             this.previewEntity.pitSelectedSlot = this.selectedSlot;
+        }
+
+        // サーバーからのインベントリ同期パケット到着を検知し、右側手持ちパーツ一覧を最新化
+        if (this.selectedSlot != null && this.exteriorLiftTarget >= 0.5f) {
+            String sig = computeInventorySignature();
+            if (!sig.equals(this.lastInventorySignature)) {
+                rebuildPartActionButtons();
+            }
         }
     }
 
@@ -471,15 +583,68 @@ public class HexapodPitStationScreen extends Screen {
             graphics.drawString(this.font, "§7現在: §a" + currentDesc, panelX + 8, 64, 0x4ADE80, false);
 
             if ("slot_battery".equals(this.selectedSlot) || "slot_motor".equals(this.selectedSlot)) {
-                graphics.drawString(this.font, "§7手持ちパーツから選んで換装:", panelX + 8, 110, 0x94A3B8, false);
-                if (this.partActionButtons.isEmpty()) {
-                    graphics.drawString(this.font, "§8インベントリに対応する", panelX + 8, 134, 0x94A3B8, false);
-                    graphics.drawString(this.font, "§8パーツがありません", panelX + 8, 148, 0x94A3B8, false);
+                int headerY = getPartListHeaderY();
+                int listTop = getPartListTop();
+                int listBottom = getPartListBottom();
+                int listLeft = panelX + 2;
+                int listRight = panelX + PANEL_W - 2;
+
+                String countLabel = "§7手持ちパーツ (" + this.partListEntries.size() + "件):";
+                graphics.drawString(this.font, countLabel, panelX + 6, headerY, 0x94A3B8, false);
+                if (this.partMaxScroll > 0) {
+                    String hint = "§8↕スクロール";
+                    graphics.drawString(this.font, hint, listRight - this.font.width(hint) - 2, headerY, 0x64748B, false);
+                }
+
+                // スクロール一覧の背景枠
+                graphics.fill(listLeft, listTop, listRight, listBottom, 0x88070B14);
+                graphics.renderOutline(listLeft, listTop, listRight - listLeft, listBottom - listTop, 0xFF1E293B);
+
+                if (this.partListEntries.isEmpty()) {
+                    graphics.drawString(this.font, "§8インベントリに対応する", panelX + 10, listTop + 10, 0x94A3B8, false);
+                    graphics.drawString(this.font, "§8パーツがありません", panelX + 10, listTop + 24, 0x94A3B8, false);
+                } else {
+                    // シザークリッピング内でスクロール対応ボタン＋アイテムアイコン＋2行テキストを描画
+                    graphics.enableScissor(listLeft + 1, listTop + 1, listRight - 1, listBottom - 1);
+                    int maxTextW = (PANEL_W - 22) - 28;
+                    for (PartListEntry entry : this.partListEntries) {
+                        Button btn = entry.button();
+                        if (!btn.visible) continue;
+
+                        // マウスがリスト枠外にいる場合はホバー強調を抑止
+                        int effMX = (mouseY >= listTop && mouseY <= listBottom) ? mouseX : -1;
+                        int effMY = (mouseY >= listTop && mouseY <= listBottom) ? mouseY : -1;
+                        btn.render(graphics, effMX, effMY, partialTick);
+
+                        int bx = btn.getX();
+                        int by = btn.getY();
+                        graphics.renderItem(entry.stack(), bx + 4, by + 5);
+
+                        String clippedTitle = this.font.plainSubstrByWidth(entry.titleLine(), maxTextW);
+                        graphics.drawString(this.font, clippedTitle, bx + 24, by + 4, 0xFFFFFF, true);
+                        graphics.drawString(this.font, entry.subLine(), bx + 24, by + 15, 0xCBD5E1, false);
+                    }
+                    graphics.disableScissor();
+
+                    // スクロールバー描画 (件数が枠を超える場合のみ)
+                    if (this.partMaxScroll > 0) {
+                        int barX = listRight - 6;
+                        int barTop = listTop + 2;
+                        int barH = Math.max(12, (listBottom - listTop) - 4);
+                        graphics.fill(barX, barTop, barX + 4, barTop + barH, 0x661E293B);
+
+                        int visibleH = listBottom - listTop;
+                        int totalH = visibleH + this.partMaxScroll;
+                        int thumbH = Math.max(16, (int) ((float) barH * visibleH / totalH));
+                        int thumbY = barTop + (int) ((barH - thumbH) * (this.partScrollAmount / this.partMaxScroll));
+                        int thumbColor = this.isScrollingPartBar ? 0xFF38BDF8 : 0xFF64748B;
+                        graphics.fill(barX, thumbY, barX + 4, thumbY + thumbH, thumbColor);
+                    }
                 }
             }
         }
 
-        // 7. ウィジェット（ボタン）描画
+        // 7. ウィジェット（固定ボタン群）描画
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -504,11 +669,35 @@ public class HexapodPitStationScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+        int panelX = this.width - PANEL_W - 14;
+        int listTop = getPartListTop();
+        int listBottom = getPartListBottom();
+        int listRight = panelX + PANEL_W - 2;
+
+        // 1. スクロールバーのクリック・ドラッグ開始判定
+        if (button == 0 && this.partMaxScroll > 0
+                && mouseX >= listRight - 8 && mouseX <= listRight + 2
+                && mouseY >= listTop && mouseY <= listBottom) {
+            this.isScrollingPartBar = true;
+            updateScrollFromMouseY(mouseY);
             return true;
         }
-        int panelW = 205;
-        if (button == 0 && mouseX < this.width - panelW - 20) {
+
+        // 2. スクロール対象パーツボタンがリスト枠外の見切れ領域で誤クリックされないよう一時ガード
+        boolean insideListClip = (mouseX >= panelX + 2 && mouseX <= listRight - 6 && mouseY >= listTop && mouseY <= listBottom);
+        for (PartListEntry entry : this.partListEntries) {
+            entry.button().active = entry.button().visible && insideListClip;
+        }
+        boolean handled = super.mouseClicked(mouseX, mouseY, button);
+        for (PartListEntry entry : this.partListEntries) {
+            entry.button().active = entry.button().visible;
+        }
+        if (handled) {
+            return true;
+        }
+
+        // 3. 3Dビューポート上の左ドラッグ回転／部位クリック開始
+        if (button == 0 && mouseX < panelX - 6) {
             this.isDragging = true;
             this.dragMoved = false;
             this.lastMouseX = mouseX;
@@ -518,8 +707,22 @@ public class HexapodPitStationScreen extends Screen {
         return false;
     }
 
+    private void updateScrollFromMouseY(double mouseY) {
+        if (this.partMaxScroll <= 0) return;
+        int listTop = getPartListTop() + 2;
+        int listBottom = getPartListBottom() - 2;
+        int barH = Math.max(12, listBottom - listTop);
+        double ratio = Mth.clamp((mouseY - listTop) / (double) barH, 0.0, 1.0);
+        this.partScrollAmount = ratio * this.partMaxScroll;
+        updatePartListPositions();
+    }
+
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.isScrollingPartBar && button == 0) {
+            updateScrollFromMouseY(mouseY);
+            return true;
+        }
         if (this.isDragging && button == 0) {
             double dx = mouseX - this.lastMouseX;
             double dy = mouseY - this.lastMouseY;
@@ -537,12 +740,19 @@ public class HexapodPitStationScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.isScrollingPartBar && button == 0) {
+            this.isScrollingPartBar = false;
+            return true;
+        }
         if (this.isDragging && button == 0) {
             this.isDragging = false;
             if (!this.dragMoved) {
                 // ドラッグせずにクリックした場合 ➜ 3D部位ヒット判定でスロット選択！
                 String clickedSlot = pickSlotAtMouse(mouseX, mouseY);
                 if (clickedSlot != null) {
+                    if (!clickedSlot.equals(this.selectedSlot)) {
+                        this.partScrollAmount = 0.0;
+                    }
                     this.selectedSlot = clickedSlot;
                     this.statusMessage = clickedSlot + " を選択しました。右側パネルからパーツを交換できます";
                     Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.2f, 0.5f));
@@ -556,6 +766,14 @@ public class HexapodPitStationScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int panelX = this.width - PANEL_W - 14;
+        // 右側パネル上にカーソルがある場合はパーツ一覧をスクロール
+        if (mouseX >= panelX - 4 && this.partMaxScroll > 0) {
+            this.partScrollAmount = Mth.clamp(this.partScrollAmount - scrollY * 22.0, 0.0, this.partMaxScroll);
+            updatePartListPositions();
+            return true;
+        }
+        // それ以外の3Dビューポート領域では3Dモデルをズーム
         this.previewZoom = Mth.clamp(this.previewZoom + (float) scrollY * 10.0f, 45.0f, 180.0f);
         return true;
     }
