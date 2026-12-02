@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Vehicle Blockbench Bone Structure Guide | RCVERSE</title>
+  <meta name="description" content="Minimal required Blockbench (GeckoLib 4) bone structure tree reference for creating custom vehicles in RCVerse for Minecraft 1.21.1 NeoForge.">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/style.css?v=6">
+  <style>
+    .bone-nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 0 auto 36px;
+      max-width: 960px;
+    }
+    .bone-nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+    .bone-nav-pill:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent-cyan);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+    .bone-card {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 28px;
+      margin-bottom: 28px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      scroll-margin-top: 90px;
+    }
+    .bone-card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .bone-card-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #fff;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bone-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: var(--font-mono, monospace);
+    }
+    .bone-badge-preview {
+      background: rgba(234, 179, 8, 0.15);
+      color: #facc15;
+      border-color: rgba(234, 179, 8, 0.4);
+    }
+    .tree-box {
+      position: relative;
+      background: #0b1120;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 18px 20px;
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+    .tree-box pre {
+      margin: 0;
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+    .tree-comment {
+      color: #94a3b8;
+    }
+    .tree-key {
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    .bone-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+    .bone-table th, .bone-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .bone-table th {
+      color: var(--accent-cyan);
+      font-weight: 700;
+      background: rgba(30, 41, 59, 0.5);
+    }
+    .bone-table td {
+      color: #cbd5e1;
+    }
+    .bone-table code {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: Consolas, monospace;
+      font-size: 0.88rem;
+    }
+    .rule-callout {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(99, 102, 241, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 32px;
+    }
+    .rule-callout ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+      color: #e2e8f0;
+      line-height: 1.75;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index_en.html" class="nav-logo">
+        <img src="images/mod_icon_32.png" alt="RCVERSE Icon">
+        <span>RCVERSE</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="index_en.html#about">About</a></li>
+        <li><a href="index_en.html#vehicles">Vehicles</a></li>
+        <li><a href="items_en.html">Items</a></li>
+        <li><a href="dev-status_en.html">Dev Status</a></li>
+        <li><a href="index_en.html#custom-models">Custom Models</a></li>
+        <li><a href="bones_en.html" style="color: var(--accent-cyan); text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);">Bone Trees</a></li>
+        <li><a href="index_en.html#install">Install</a></li>
+        <li><a href="index_en.html#download" class="btn-nav">Download</a></li>
+        <li><a href="bones.html" class="btn-lang" title="日本語に切り替え">🌐 日本語</a></li>
+      </ul>
+      <button class="menu-toggle" aria-label="Toggle Menu">☰</button>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header style="padding: 130px 20px 30px; text-align: center; max-width: 1100px; margin: 0 auto;">
+    <span class="section-tag">BLOCKBENCH / GECKOLIB 4 REFERENCE</span>
+    <h1 class="section-title">Custom Vehicle Bone Structure Trees</h1>
+    <p class="section-desc">
+      Minimal required <strong>Blockbench folder hierarchy (bone structure)</strong> and bone roles for adding your own custom <code>.geo.json</code> vehicles to RCVerse.
+    </p>
+  </header>
+
+  <main class="section" style="padding-top: 10px; max-width: 1100px; margin: 0 auto; width: 92%;">
+
+    <!-- General Rules -->
+    <div class="rule-callout">
+      <h2 style="margin: 0 0 8px; font-size: 1.15rem; color: #fff;">⚠️ Important Rules for All Vehicles</h2>
+      <ul>
+        <li><strong>Bone names are case-sensitive</strong> (e.g., <code>Glass</code> vs <code>light</code>). Animations will not trigger if the names do not match exactly.</li>
+        <li>Keep default bone folder pivots at <strong><code>0, 0, 0</code></strong>, and only move the pivot point for rotating parts (steering, wheels, propellers, turrets, rudders, etc.).</li>
+        <li>Create your model in Blockbench using the <strong>GeckoLib Animated Model</strong> format, then place the exported <code>.geo.json</code> and <code>.png</code> texture into your resource pack.</li>
+      </ul>
+    </div>
+
+    <!-- Quick Jump Pills -->
+    <div class="bone-nav-pills">
+      <a href="#rc-car" class="bone-nav-pill">🏎️ RC Car</a>
+      <a href="#drone" class="bone-nav-pill">🚁 Drone</a>
+      <a href="#rc-tank" class="bone-nav-pill">💥 RC Tank</a>
+      <a href="#rc-plane" class="bone-nav-pill">✈️ RC Plane</a>
+      <a href="#rc-boat" class="bone-nav-pill">🚤 RC Boat</a>
+      <a href="#rc-submarine" class="bone-nav-pill">🌊 RC Submarine</a>
+      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ Hexapod (Preview)</a>
+      <a href="#pack-mcmeta" class="bone-nav-pill">📦 pack.mcmeta</a>
+    </div>
+
+    <!-- 1. RC Car -->
+    <section id="rc-car" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🏎️ 1. RC Car</h2>
+        <span class="bone-badge">config/microdrone/cars/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">chassis</span>
+    ├── <span class="tree-key">body</span>          <span class="tree-comment"># Main body (landing bounce supported)</span>
+    ├── <span class="tree-key">Glass</span>         <span class="tree-comment"># Translucent glass (reflects painted opacity; capital 'G' recommended)</span>
+    ├── <span class="tree-key">light</span>         <span class="tree-comment"># Headlights (toggle on/off with the 'H' key)</span>
+    ├── <span class="tree-key">steer_fl</span>      <span class="tree-comment"># Front-Left steering (move pivot to steering axis)</span>
+    │   └── <span class="tree-key">wheel_fl</span>  <span class="tree-comment"># Front-Left wheel (move pivot to wheel center)</span>
+    ├── <span class="tree-key">steer_fr</span>      <span class="tree-comment"># Front-Right steering (move pivot to steering axis)</span>
+    │   └── <span class="tree-key">wheel_fr</span>  <span class="tree-comment"># Front-Right wheel (move pivot to wheel center)</span>
+    ├── <span class="tree-key">wheel_rl</span>      <span class="tree-comment"># Rear-Left wheel (move pivot to wheel center)</span>
+    └── <span class="tree-key">wheel_rr</span>      <span class="tree-comment"># Rear-Right wheel (move pivot to wheel center)</span></pre>
+      </div>
+      <table class="bone-table">
+        <thead>
+          <tr><th>Bone Name</th><th>Role &amp; Special Behavior</th><th>Pivot Point</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>body</code></td><td>Main vehicle body; bounces vertically on landing.</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>Glass</code></td><td>Reflects texture alpha/opacity for transparent or tinted windows.</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>light</code></td><td>Toggles glowing headlights with the <code>H</code> key (<code>taillight</code> also supported for rear/brake lights).</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>steer_fl</code> / <code>steer_fr</code></td><td>Parent steering bones that turn left/right when steering.</td><td>Steering pivot axis</td></tr>
+          <tr><td><code>wheel_fl</code> / <code>wheel_fr</code> / <code>wheel_rl</code> / <code>wheel_rr</code></td><td>Wheels that spin according to driving speed.</td><td>Center of each wheel</td></tr>
+        </tbody>
+      </table>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 12px;">
+        * Optional: <code>chassis2</code> (underbody bounce) | Bicycle / Bike variant: <code>fork_and_handle</code> (or <code>handle</code>), <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code>
+      </p>
+    </section>
+
+    <!-- 2. Drone -->
+    <section id="drone" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🚁 2. Drone</h2>
+        <span class="bone-badge">config/microdrone/drones/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># Main drone frame</span>
+    ├── <span class="tree-key">propeller_fl</span>  <span class="tree-comment"># Front-Left propeller (move pivot to spin center)</span>
+    ├── <span class="tree-key">propeller_fr</span>  <span class="tree-comment"># Front-Right propeller (move pivot to spin center)</span>
+    ├── <span class="tree-key">propeller_rl</span>  <span class="tree-comment"># Rear-Left propeller (move pivot to spin center)</span>
+    └── <span class="tree-key">propeller_rr</span>  <span class="tree-comment"># Rear-Right propeller (move pivot to spin center)</span></pre>
+      </div>
+    </section>
+
+    <!-- 3. RC Tank -->
+    <section id="rc-tank" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">💥 3. RC Tank</h2>
+        <span class="bone-badge">config/microdrone/tanks/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">hull</span>              <span class="tree-comment"># Main hull (or 'body')</span>
+    ├── <span class="tree-key">turret</span>        <span class="tree-comment"># Turret (360° Y-axis rotation; move pivot to center)</span>
+    │   └── <span class="tree-key">cannon</span>    <span class="tree-comment"># Cannon barrel (elevation; move pivot to hinge)</span>
+    │       └── <span class="tree-key">recoil</span> <span class="tree-comment"># [Optional] Recoil barrel slide on firing</span>
+    ├── <span class="tree-key">sprocket_fl</span>   <span class="tree-comment"># Left-Front drive sprocket</span>
+    ├── <span class="tree-key">sprocket_rl</span>   <span class="tree-comment"># Left-Rear drive sprocket</span>
+    ├── <span class="tree-key">idler_l</span>       <span class="tree-comment"># Left idler wheel</span>
+    ├── <span class="tree-key">wheels_l</span>      <span class="tree-comment"># Left road wheels</span>
+    ├── <span class="tree-key">sprocket_fr</span>   <span class="tree-comment"># Right-Front drive sprocket</span>
+    ├── <span class="tree-key">sprocket_rr</span>   <span class="tree-comment"># Right-Rear drive sprocket</span>
+    ├── <span class="tree-key">idler_r</span>       <span class="tree-comment"># Right idler wheel</span>
+    └── <span class="tree-key">wheels_r</span>      <span class="tree-comment"># Right road wheels</span></pre>
+      </div>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
+        * Note: At minimum, <code>turret</code> and <code>cannon</code> alone are enough for turret aiming. Any wheel/sprocket bones present will spin automatically with movement.
+      </p>
+    </section>
+
+    <!-- 4. RC Plane -->
+    <section id="rc-plane" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">✈️ 4. RC Plane</h2>
+        <span class="bone-badge">config/microdrone/planes/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># Fuselage &amp; wings</span>
+    ├── <span class="tree-key">propeller</span>     <span class="tree-comment"># Propeller (move pivot to spin center)</span>
+    ├── <span class="tree-key">aileron_left</span>  <span class="tree-comment"># Left aileron (move pivot to hinge axis)</span>
+    ├── <span class="tree-key">aileron_right</span> <span class="tree-comment"># Right aileron (move pivot to hinge axis)</span>
+    ├── <span class="tree-key">elevator</span>      <span class="tree-comment"># Elevator (move pivot to hinge axis)</span>
+    ├── <span class="tree-key">rudder</span>        <span class="tree-comment"># Rudder (move pivot to hinge axis)</span>
+    ├── <span class="tree-key">wheel_left</span>    <span class="tree-comment"># [Optional] Left landing wheel</span>
+    ├── <span class="tree-key">wheel_right</span>   <span class="tree-comment"># [Optional] Right landing wheel</span>
+    └── <span class="tree-key">tail_wheel</span>    <span class="tree-comment"># [Optional] Tail wheel</span></pre>
+      </div>
+    </section>
+
+    <!-- 5. RC Boat -->
+    <section id="rc-boat" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🚤 5. RC Boat</h2>
+        <span class="bone-badge">config/microdrone/boats/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>                <span class="tree-comment"># Main boat hull</span>
+    ├── <span class="tree-key">rudder</span>          <span class="tree-comment"># Rudder (move pivot to steering axis)</span>
+    ├── <span class="tree-key">propeller_left</span>  <span class="tree-comment"># Left propeller (move pivot to spin center)</span>
+    └── <span class="tree-key">propeller_right</span> <span class="tree-comment"># Right propeller (move pivot to spin center)</span></pre>
+      </div>
+    </section>
+
+    <!-- 6. RC Submarine -->
+    <section id="rc-submarine" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🌊 6. RC Submarine</h2>
+        <span class="bone-badge">config/microdrone/submarines/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># Main submarine hull</span>
+    ├── <span class="tree-key">propeller</span>     <span class="tree-comment"># Screw propeller (move pivot to spin center)</span>
+    ├── <span class="tree-key">rudder</span>        <span class="tree-comment"># Rudder (move pivot to steering axis)</span>
+    └── <span class="tree-key">dive_plane</span>    <span class="tree-comment"># Dive planes (move pivot to pitch axis)</span></pre>
+      </div>
+    </section>
+
+    <!-- 7. RC Hexapod -->
+    <section id="rc-hexapod" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🕷️ 7. RC Hexapod</h2>
+        <span class="bone-badge bone-badge-preview">IN DEVELOPMENT / PREVIEW</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>                 <span class="tree-comment"># Main body (auto-detected for virtual body collider bounds)</span>
+    ├── <span class="tree-key">leg_lf_hip</span>       <span class="tree-comment"># Left-Front leg hip</span>
+    │   └── <span class="tree-key">leg_lf_upper</span> <span class="tree-comment">#   Upper leg</span>
+    │       └── <span class="tree-key">leg_lf_lower</span> <span class="tree-comment"># Lower leg</span>
+    │           └── <span class="tree-key">leg_lf_tip</span> <span class="tree-comment"># Foot tip</span>
+    ├── <span class="tree-key">leg_lm_hip</span>       <span class="tree-comment"># Left-Middle  (leg_lm_upper → leg_lm_lower → leg_lm_tip)</span>
+    ├── <span class="tree-key">leg_lr_hip</span>       <span class="tree-comment"># Left-Rear    (leg_lr_upper → leg_lr_lower → leg_lr_tip)</span>
+    ├── <span class="tree-key">leg_rf_hip</span>       <span class="tree-comment"># Right-Front  (leg_rf_upper → leg_rf_lower → leg_rf_tip)</span>
+    ├── <span class="tree-key">leg_rm_hip</span>       <span class="tree-comment"># Right-Middle (leg_rm_upper → leg_rm_lower → leg_rm_tip)</span>
+    └── <span class="tree-key">leg_rr_hip</span>       <span class="tree-comment"># Right-Rear   (leg_rr_upper → leg_rr_lower → leg_rr_tip)</span></pre>
+      </div>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
+        * Future Extension: Any weapon bones named <code>weapon_*</code> (e.g., <code>weapon_top</code>, <code>weapon_left</code>) are automatically detected as independent collider parts.
+      </p>
+    </section>
+
+    <!-- pack.mcmeta Template -->
+    <section id="pack-mcmeta" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">📦 Resource Pack <code>pack.mcmeta</code> Template</h2>
+        <span class="bone-badge">Minecraft 1.21.1</span>
+      </div>
+      <p style="color: #cbd5e1; font-size: 0.92rem; margin-top: 0;">
+        Save this as <code>resourcepacks/&lt;your_pack_name&gt;/pack.mcmeta</code>, and place your model/texture files inside <code>assets/microdrone/geo/</code> and <code>assets/microdrone/textures/entity/</code>.
+      </p>
+      <div class="tree-box" style="margin-bottom: 0;">
+<pre>{
+  "pack": {
+    "pack_format": 34,
+    "description": "RCVerse Custom Vehicle Pack"
+  }
+}</pre>
+      </div>
+    </section>
+
+    <div style="text-align: center; margin: 36px 0 20px;">
+      <a href="index_en.html#custom-models" class="btn btn-secondary" style="padding: 12px 28px;">← Back to Custom Models Guide</a>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-links">
+      <a href="index_en.html#about">About</a>
+      <a href="index_en.html#vehicles">Vehicles</a>
+      <a href="items_en.html">Items</a>
+      <a href="dev-status_en.html">Dev Status</a>
+      <a href="bones_en.html">Bone Trees</a>
+      <a href="index_en.html#custom-models">Custom Models</a>
+      <a href="index_en.html#install">Install</a>
+      <a href="https://github.com/Miku013/RCVERSE" target="_blank">GitHub</a>
+      <a href="bones.html">🌐 日本語</a>
+    </div>
+    <p>&copy; 2026 RCVERSE - Remote Control Hobby Mod. Developed for Minecraft NeoForge 1.21.1.</p>
+  </footer>
+
+  <script src="js/main.js?v=5"></script>
+</body>
+</html>

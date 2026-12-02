@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自作車両 Blockbench ボーン構造一覧 | RCVERSE - REMOTE CONTROL HOBBY MOD</title>
+  <meta name="description" content="RCVERSEで自作車両（Blockbench / GeckoLib 4）を作成する際に必要な、車種別の最小ボーン・ストラクチャーツリー構造一覧ガイド。">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/style.css?v=6">
+  <style>
+    .bone-nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 0 auto 36px;
+      max-width: 960px;
+    }
+    .bone-nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+    .bone-nav-pill:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent-cyan);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+    .bone-card {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 28px;
+      margin-bottom: 28px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      scroll-margin-top: 90px;
+    }
+    .bone-card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .bone-card-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #fff;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bone-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: var(--font-mono, monospace);
+    }
+    .bone-badge-preview {
+      background: rgba(234, 179, 8, 0.15);
+      color: #facc15;
+      border-color: rgba(234, 179, 8, 0.4);
+    }
+    .tree-box {
+      position: relative;
+      background: #0b1120;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 18px 20px;
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+    .tree-box pre {
+      margin: 0;
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+    .tree-comment {
+      color: #94a3b8;
+    }
+    .tree-key {
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    .bone-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+    .bone-table th, .bone-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .bone-table th {
+      color: var(--accent-cyan);
+      font-weight: 700;
+      background: rgba(30, 41, 59, 0.5);
+    }
+    .bone-table td {
+      color: #cbd5e1;
+    }
+    .bone-table code {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: Consolas, monospace;
+      font-size: 0.88rem;
+    }
+    .rule-callout {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(99, 102, 241, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 32px;
+    }
+    .rule-callout ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+      color: #e2e8f0;
+      line-height: 1.75;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ナビゲーションバー -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="nav-logo">
+        <img src="images/mod_icon_32.png" alt="RCVERSE Icon">
+        <span>RCVERSE</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="index.html#about">概要</a></li>
+        <li><a href="index.html#vehicles">マシン一覧</a></li>
+        <li><a href="items.html">アイテム図鑑</a></li>
+        <li><a href="dev-status.html">開発進捗</a></li>
+        <li><a href="index.html#custom-models">自作モデル</a></li>
+        <li><a href="bones.html" style="color: var(--accent-cyan); text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);">ボーン構造</a></li>
+        <li><a href="index.html#install">導入方法</a></li>
+        <li><a href="index.html#download" class="btn-nav">ダウンロード</a></li>
+        <li><a href="bones_en.html" class="btn-lang" title="Switch to English">🌐 English</a></li>
+      </ul>
+      <button class="menu-toggle" aria-label="Toggle Menu">☰</button>
+    </div>
+  </nav>
+
+  <!-- ヘッダー -->
+  <header style="padding: 130px 20px 30px; text-align: center; max-width: 1100px; margin: 0 auto;">
+    <span class="section-tag">BLOCKBENCH / GECKOLIB 4 REFERENCE</span>
+    <h1 class="section-title">自作車両 Blockbench ボーン構造一覧</h1>
+    <p class="section-desc">
+      RCVERSEに自作車両モデル（<code>.geo.json</code>）を追加する際の、車種ごとの<strong>必要最低限ストラクチャーツリー（フォルダ階層）</strong>と各ボーンの役割一覧です。
+    </p>
+  </header>
+
+  <main class="section" style="padding-top: 10px; max-width: 1100px; margin: 0 auto; width: 92%;">
+
+    <!-- 共通ルール -->
+    <div class="rule-callout">
+      <h2 style="margin: 0 0 8px; font-size: 1.15rem; color: #fff;">⚠️ 全車種共通の基本ルール（重要）</h2>
+      <ul>
+        <li><strong>ボーン名は大文字・小文字を区別します</strong>（例：RCカーの <code>Glass</code> と <code>light</code>）。名前が一致しないとアニメーションが動作しません。</li>
+        <li>各ボーンフォルダの<strong>ピボット（Pivot）は基本 <code>0, 0, 0</code></strong> のままにし、回転させるパーツ（ステアリング・タイヤ・プロペラ・砲塔・舵など）のみ回転支点へ移動してください。</li>
+        <li>Blockbenchでは <strong>GeckoLib Animated Model</strong> 形式で作成し、<code>.geo.json</code> と <code>.png</code> テクスチャをリソースパックへ配置します。</li>
+      </ul>
+    </div>
+
+    <!-- 車種クイックナビ -->
+    <div class="bone-nav-pills">
+      <a href="#rc-car" class="bone-nav-pill">🏎️ RCカー</a>
+      <a href="#drone" class="bone-nav-pill">🚁 ドローン</a>
+      <a href="#rc-tank" class="bone-nav-pill">💥 RC戦車</a>
+      <a href="#rc-plane" class="bone-nav-pill">✈️ RC飛行機</a>
+      <a href="#rc-boat" class="bone-nav-pill">🚤 RCボート</a>
+      <a href="#rc-submarine" class="bone-nav-pill">🌊 RC潜水艦</a>
+      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ 多脚ロボット (開発中)</a>
+      <a href="#pack-mcmeta" class="bone-nav-pill">📦 pack.mcmeta 例</a>
+    </div>
+
+    <!-- 1. RCカー -->
+    <section id="rc-car" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🏎️ 1. RCカー（Car）</h2>
+        <span class="bone-badge">config/microdrone/cars/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">chassis</span>
+    ├── <span class="tree-key">body</span>          <span class="tree-comment"># 車体本体（着地バウンス連動）</span>
+    ├── <span class="tree-key">Glass</span>         <span class="tree-comment"># 窓ガラス（透過表現＋着地バウンス連動 ※G大文字推奨）</span>
+    ├── <span class="tree-key">light</span>         <span class="tree-comment"># ヘッドライト（Hキー点灯＋着地バウンス連動）</span>
+    ├── <span class="tree-key">steer_fl</span>      <span class="tree-comment"># 左前ステアリング（ピボットを操舵支点へ移動）</span>
+    │   └── <span class="tree-key">wheel_fl</span>  <span class="tree-comment"># 左前タイヤ（ピボットをタイヤ回転中心へ移動）</span>
+    ├── <span class="tree-key">steer_fr</span>      <span class="tree-comment"># 右前ステアリング（ピボットを操舵支点へ移動）</span>
+    │   └── <span class="tree-key">wheel_fr</span>  <span class="tree-comment"># 右前タイヤ（ピボットをタイヤ回転中心へ移動）</span>
+    ├── <span class="tree-key">wheel_rl</span>      <span class="tree-comment"># 左後タイヤ（ピボットをタイヤ回転中心へ移動）</span>
+    └── <span class="tree-key">wheel_rr</span>      <span class="tree-comment"># 右後タイヤ（ピボットをタイヤ回転中心へ移動）</span></pre>
+      </div>
+      <table class="bone-table">
+        <thead>
+          <tr><th>ボーン名</th><th>役割・特殊機能</th><th>ピボット設定</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>body</code></td><td>車体メインボディ。着地時のバウンス沈み込みに連動。</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>Glass</code></td><td>テクスチャの不透明度（透過率）を反映して半透明ガラスを表現。</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>light</code></td><td><code>H</code> キーでライトを点灯・消灯。（テールランプ用には <code>taillight</code> 等も対応）</td><td><code>0, 0, 0</code></td></tr>
+          <tr><td><code>steer_fl</code> / <code>steer_fr</code></td><td>ハンドル操作で左右に切れる前輪の親ボーン。</td><td>操舵の支点位置</td></tr>
+          <tr><td><code>wheel_fl</code> / <code>wheel_fr</code> / <code>wheel_rl</code> / <code>wheel_rr</code></td><td>走行速度に連動して回転する各タイヤ。</td><td>各タイヤの中心</td></tr>
+        </tbody>
+      </table>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 12px;">
+        ※ 任意ボーン：<code>chassis2</code>（底板・着地バウンス連動） / 自転車・バイク用：<code>fork_and_handle</code>（または <code>handle</code>）, <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code>
+      </p>
+    </section>
+
+    <!-- 2. ドローン -->
+    <section id="drone" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🚁 2. ドローン（Drone）</h2>
+        <span class="bone-badge">config/microdrone/drones/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># 機体フレーム本体</span>
+    ├── <span class="tree-key">propeller_fl</span>  <span class="tree-comment"># 左前プロペラ（ピボットを回転中心へ）</span>
+    ├── <span class="tree-key">propeller_fr</span>  <span class="tree-comment"># 右前プロペラ（ピボットを回転中心へ）</span>
+    ├── <span class="tree-key">propeller_rl</span>  <span class="tree-comment"># 左後プロペラ（ピボットを回転中心へ）</span>
+    └── <span class="tree-key">propeller_rr</span>  <span class="tree-comment"># 右後プロペラ（ピボットを回転中心へ）</span></pre>
+      </div>
+    </section>
+
+    <!-- 3. RC戦車 -->
+    <section id="rc-tank" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">💥 3. RC戦車（Tank）</h2>
+        <span class="bone-badge">config/microdrone/tanks/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">hull</span>              <span class="tree-comment"># 車体本体（body でも可）</span>
+    ├── <span class="tree-key">turret</span>        <span class="tree-comment"># 砲塔（Y軸360°旋回・ピボットを旋回中心へ）</span>
+    │   └── <span class="tree-key">cannon</span>    <span class="tree-comment"># 砲身（上下仰角・ピボットを仰角支点へ）</span>
+    │       └── <span class="tree-key">recoil</span> <span class="tree-comment"># [任意] 射撃時リコイル（後座）可動部</span>
+    ├── <span class="tree-key">sprocket_fl</span>   <span class="tree-comment"># 左前駆動輪</span>
+    ├── <span class="tree-key">sprocket_rl</span>   <span class="tree-comment"># 左後駆動輪</span>
+    ├── <span class="tree-key">idler_l</span>       <span class="tree-comment"># 左誘導輪</span>
+    ├── <span class="tree-key">wheels_l</span>      <span class="tree-comment"># 左転輪</span>
+    ├── <span class="tree-key">sprocket_fr</span>   <span class="tree-comment"># 右前駆動輪</span>
+    ├── <span class="tree-key">sprocket_rr</span>   <span class="tree-comment"># 右後駆動輪</span>
+    ├── <span class="tree-key">idler_r</span>       <span class="tree-comment"># 右誘導輪</span>
+    └── <span class="tree-key">wheels_r</span>      <span class="tree-comment"># 右転輪</span></pre>
+      </div>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
+        ※ 最小構成として <code>turret</code> と <code>cannon</code> だけでも砲塔操作は動作します（転輪・駆動輪ボーンは存在する分だけ走行に連動して回転します）。
+      </p>
+    </section>
+
+    <!-- 4. RC飛行機 -->
+    <section id="rc-plane" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">✈️ 4. RC飛行機（Plane）</h2>
+        <span class="bone-badge">config/microdrone/planes/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># 胴体・主翼</span>
+    ├── <span class="tree-key">propeller</span>     <span class="tree-comment"># プロペラ（ピボットを回転中心へ）</span>
+    ├── <span class="tree-key">aileron_left</span>  <span class="tree-comment"># 左エルロン（補助翼・ピボットをヒンジ軸へ）</span>
+    ├── <span class="tree-key">aileron_right</span> <span class="tree-comment"># 右エルロン（補助翼・ピボットをヒンジ軸へ）</span>
+    ├── <span class="tree-key">elevator</span>      <span class="tree-comment"># エレベーター（昇降舵・ピボットをヒンジ軸へ）</span>
+    ├── <span class="tree-key">rudder</span>        <span class="tree-comment"># ラダー（方向舵・ピボットをヒンジ軸へ）</span>
+    ├── <span class="tree-key">wheel_left</span>    <span class="tree-comment"># [任意] 左車輪</span>
+    ├── <span class="tree-key">wheel_right</span>   <span class="tree-comment"># [任意] 右車輪</span>
+    └── <span class="tree-key">tail_wheel</span>    <span class="tree-comment"># [任意] 尾輪</span></pre>
+      </div>
+    </section>
+
+    <!-- 5. RCボート -->
+    <section id="rc-boat" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🚤 5. RCボート（Boat）</h2>
+        <span class="bone-badge">config/microdrone/boats/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>               <span class="tree-comment"># 船体本体</span>
+    ├── <span class="tree-key">rudder</span>         <span class="tree-comment"># 舵（ピボットを操舵軸へ）</span>
+    ├── <span class="tree-key">propeller_left</span> <span class="tree-comment"># 左スクリュー（ピボットを回転中心へ）</span>
+    └── <span class="tree-key">propeller_right</span><span class="tree-comment"># 右スクリュー（ピボットを回転中心へ）</span></pre>
+      </div>
+    </section>
+
+    <!-- 6. RC潜水艦 -->
+    <section id="rc-submarine" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🌊 6. RC潜水艦（Submarine）</h2>
+        <span class="bone-badge">config/microdrone/submarines/</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>              <span class="tree-comment"># 船体本体</span>
+    ├── <span class="tree-key">propeller</span>     <span class="tree-comment"># スクリュー（ピボットを回転中心へ）</span>
+    ├── <span class="tree-key">rudder</span>        <span class="tree-comment"># 方向舵（ピボットを操舵軸へ）</span>
+    └── <span class="tree-key">dive_plane</span>    <span class="tree-comment"># 潜舵（ピボットを傾き軸へ）</span></pre>
+      </div>
+    </section>
+
+    <!-- 7. 多脚ロボット -->
+    <section id="rc-hexapod" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">🕷️ 7. 多脚ロボット（Hexapod）</h2>
+        <span class="bone-badge bone-badge-preview">開発中 / PREVIEW</span>
+      </div>
+      <div class="tree-box">
+<pre><span class="tree-key">root</span>
+└── <span class="tree-key">body</span>                 <span class="tree-comment"># 胴体本体（サイズを自動検出して当たり判定を生成）</span>
+    ├── <span class="tree-key">leg_lf_hip</span>       <span class="tree-comment"># 左前脚 付け根 (Left-Front)</span>
+    │   └── <span class="tree-key">leg_lf_upper</span> <span class="tree-comment">#   太もも</span>
+    │       └── <span class="tree-key">leg_lf_lower</span> <span class="tree-comment"># すね</span>
+    │           └── <span class="tree-key">leg_lf_tip</span> <span class="tree-comment"># 足先</span>
+    ├── <span class="tree-key">leg_lm_hip</span>       <span class="tree-comment"># 左中脚 (leg_lm_upper → leg_lm_lower → leg_lm_tip)</span>
+    ├── <span class="tree-key">leg_lr_hip</span>       <span class="tree-comment"># 左後脚 (leg_lr_upper → leg_lr_lower → leg_lr_tip)</span>
+    ├── <span class="tree-key">leg_rf_hip</span>       <span class="tree-comment"># 右前脚 (leg_rf_upper → leg_rf_lower → leg_rf_tip)</span>
+    ├── <span class="tree-key">leg_rm_hip</span>       <span class="tree-comment"># 右中脚 (leg_rm_upper → leg_rm_lower → leg_rm_tip)</span>
+    └── <span class="tree-key">leg_rr_hip</span>       <span class="tree-comment"># 右後脚 (leg_rr_upper → leg_rr_lower → leg_rr_tip)</span></pre>
+      </div>
+      <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
+        ※ 将来拡張：兵装ボーンは <code>weapon_*</code>（例：<code>weapon_top</code>, <code>weapon_left</code>）として配置すると独立した当たり判定部位として自動認識されます。
+      </p>
+    </section>
+
+    <!-- pack.mcmeta テンプレート -->
+    <section id="pack-mcmeta" class="bone-card">
+      <div class="bone-card-header">
+        <h2 class="bone-card-title">📦 リソースパック用 <code>pack.mcmeta</code> 記述例</h2>
+        <span class="bone-badge">Minecraft 1.21.1</span>
+      </div>
+      <p style="color: #cbd5e1; font-size: 0.92rem; margin-top: 0;">
+        <code>resourcepacks/任意のフォルダ名/pack.mcmeta</code> として保存してください。モデルとテクスチャは <code>assets/microdrone/geo/</code> および <code>assets/microdrone/textures/entity/</code> 配下に配置します。
+      </p>
+      <div class="tree-box" style="margin-bottom: 0;">
+<pre>{
+  "pack": {
+    "pack_format": 34,
+    "description": "RCVerse Custom Vehicle Pack"
+  }
+}</pre>
+      </div>
+    </section>
+
+    <div style="text-align: center; margin: 36px 0 20px;">
+      <a href="index.html#custom-models" class="btn btn-secondary" style="padding: 12px 28px;">← 自作モデル導入ガイドへ戻る</a>
+    </div>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="footer">
+    <div class="footer-links">
+      <a href="index.html#about">概要</a>
+      <a href="index.html#vehicles">マシン一覧</a>
+      <a href="items.html">アイテム図鑑</a>
+      <a href="dev-status.html">開発進捗</a>
+      <a href="bones.html">ボーン構造</a>
+      <a href="index.html#custom-models">自作モデル</a>
+      <a href="index.html#install">導入方法</a>
+      <a href="https://github.com/Miku013/RCVERSE" target="_blank">GitHub</a>
+      <a href="bones_en.html">🌐 English</a>
+    </div>
+    <p>&copy; 2026 RCVERSE - Remote Control Hobby Mod. Developed for Minecraft NeoForge 1.21.1.</p>
+  </footer>
+
+  <script src="js/main.js?v=5"></script>
+</body>
+</html>
