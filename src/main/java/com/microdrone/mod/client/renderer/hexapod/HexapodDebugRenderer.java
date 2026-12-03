@@ -240,10 +240,16 @@ public class HexapodDebugRenderer {
             Vec3 lc = slot.localCenter();
             // スロット枠サイズに自動フィットさせ、外装リフト連動で滑らかにスケールイン
             float fitDim = (float) Math.min(slot.width(), Math.min(slot.length(), slot.height() * 1.5));
-            float itemScale = Mth.clamp(fitDim * 1.35f, 0.18f, 0.55f) * alphaScale;
+            float baseScale = Mth.clamp(fitDim * 1.35f, 0.18f, 0.55f);
+            // モータースロットのみ作業台表示サイズを1.5倍へ調整
+            float slotMultiplier = "slot_motor".equals(slot.slotName()) ? 1.5f : 1.0f;
+            float itemScale = baseScale * slotMultiplier * alphaScale;
+
+            // モデルが底面Y=0基準のため、スロット枠の中央から高さの半分下げて底面を枠にジャストフィット
+            double renderY = lc.y - slot.height() * 0.5;
 
             poseStack.pushPose();
-            poseStack.translate(lc.x, lc.y, lc.z);
+            poseStack.translate(lc.x, renderY, lc.z);
             poseStack.scale(itemScale, itemScale, itemScale);
             itemRenderer.renderStatic(
                     installedStack,
