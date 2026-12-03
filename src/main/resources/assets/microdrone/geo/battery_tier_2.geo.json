@@ -1,0 +1,45 @@
+{
+	"format_version": "1.21.110",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.unknown",
+				"texture_width": 128,
+				"texture_height": 128,
+				"visible_bounds_width": 4,
+				"visible_bounds_height": 2.5,
+				"visible_bounds_offset": [0, 0.75, 0]
+			},
+			"bones": [
+				{
+					"name": "root",
+					"pivot": [0, 0, 0]
+				},
+				{
+					"name": "battery_case",
+					"parent": "root",
+					"pivot": [0, 0, 0],
+					"cubes": [
+						{"origin": [-19, 3, -8], "size": [35, 15, 16], "uv": [0, 0]},
+						{"origin": [13, 2, -9], "size": [4, 17, 18], "uv": [0, 31]},
+						{"origin": [-23, 2, -9], "size": [4, 17, 18], "uv": [44, 31]}
+					]
+				},
+				{
+					"name": "connector",
+					"parent": "root",
+					"pivot": [0, 0, 0],
+					"cubes": [
+						{"origin": [16, 3, -6], "size": [6, 8, 5], "uv": [0, 66]},
+						{"origin": [16, 3, 1], "size": [6, 8, 5], "uv": [22, 66]}
+					]
+				},
+				{
+					"name": "indicator",
+					"parent": "root",
+					"pivot": [0, 0, 0]
+				}
+			]
+		}
+	]
+}
