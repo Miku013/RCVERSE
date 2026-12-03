@@ -40,10 +40,10 @@ public class RcHexapodRenderer extends GeoEntityRenderer<RcHexapodEntity> {
 
         // 視覚的デバッグ描画 (モデルと同一の補間・回転マトリクス内で描画し、旋回・移動に100%追従)
         if (entity.isPitPreview) {
-            // ピット作業台3D整備モード: GeckoLibモデル本体（内部180度回転適用済）と向きを100%一致させてスロット枠・仮パーツを描画
+            // ピット作業台3D整備モード: GeckoLibモデル本体（内部180度回転適用済）と向きを100%一致させてスロット枠・装着3Dアイテムを描画
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            HexapodDebugRenderer.renderPitSlots(entity, poseStack, bufferSource);
+            HexapodDebugRenderer.renderPitSlots(entity, poseStack, bufferSource, packedLight);
             poseStack.popPose();
         } else if (entity.isDebugMode()) {
             HexapodDebugRenderer.render(entity, poseStack, bufferSource);

@@ -7,9 +7,15 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -165,20 +171,33 @@ public class HexapodDebugRenderer {
     }
 
     /**
-     * ピット作業台3D分解整備モード専用描画:
-     * 外装がリフトアップして露出した交換可能スロット (slot_battery / slot_motor / weapon_top) の
-     * 仮想当たり判定ハイライト枠と、装着中パーツの簡易3Dモデル(仮ボックス)を描画する
+     * スロット名に対応する装着中パーツ ItemStack を取得 (将来の武装・タイヤ・他パーツにも汎用拡張可能)
      */
-    public static void renderPitSlots(RcHexapodEntity hexapod, PoseStack poseStack, MultiBufferSource bufferSource) {
+    private static ItemStack resolveInstalledPartStack(RcHexapodEntity hexapod, String slotName) {
+        return switch (slotName) {
+            case "slot_battery" -> hexapod.getInstalledBattery();
+            case "slot_motor" -> hexapod.getInstalledMotor();
+            default -> ItemStack.EMPTY;
+        };
+    }
+
+    /**
+     * ピット作業台3D整備モード専用:
+     * パス1: 交換可能部位(slot_battery / slot_motor / weapon_top)の仮想当たり判定ハイライト枠を描画
+     * パス2: 装着中パーツの ItemStack をスロット枠中央に実物3Dアイテムとしてレンダリング
+     */
+    public static void renderPitSlots(RcHexapodEntity hexapod, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        // 外装が半分以上開いてから交換可能部位をハイライト＆パーツ表示 (外装リフト演出との連動)
+        float alphaScale = Mth.clamp((hexapod.exteriorLiftOffset - 0.15f) / 0.5f, 0.0f, 1.0f);
+        if (alphaScale <= 0.01f) return;
+
+        var slots = com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.getSlots();
+
+        // パス1: 全スロットのハイライト選択枠を DEBUG_LINES で一括描画
         VertexConsumer consumer = bufferSource.getBuffer(DEBUG_LINES);
         PoseStack.Pose pose = poseStack.last();
 
-        // 外装が半分以上開いてから交換可能部位をハイライト表示 (外装リフト演出との連動)
-        float alphaScale = net.minecraft.util.Mth.clamp((hexapod.exteriorLiftOffset - 0.15f) / 0.5f, 0.0f, 1.0f);
-        if (alphaScale <= 0.01f) return;
-
-        for (com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.SlotBounds slot :
-                com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.getSlots()) {
+        for (com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.SlotBounds slot : slots) {
             Vec3 lc = slot.localCenter();
             double hw = slot.width() * 0.5;
             double hh = slot.height() * 0.5;
@@ -186,10 +205,10 @@ public class HexapodDebugRenderer {
 
             boolean isSelected = slot.slotName().equals(hexapod.pitSelectedSlot);
             boolean isHovered = slot.slotName().equals(hexapod.pitHoveredSlot);
-            boolean isInstalled = ("slot_battery".equals(slot.slotName()) && hexapod.hasBattery())
-                    || ("slot_motor".equals(slot.slotName()) && hexapod.getMotorTier() > 0);
+            ItemStack installedStack = resolveInstalledPartStack(hexapod, slot.slotName());
+            boolean isInstalled = !installedStack.isEmpty();
 
-            // 1. 交換可能部位のハイライト枠 (選択中=ネオンシアン, ホバー=明るい黄色, 装着済=緑, 空=白シアン)
+            // 交換可能部位のハイライト枠 (選択中=ネオンシアン, ホバー=明るい黄色, 武装=オレンジ, 装着済=緑, 空=白シアン)
             float r, g, b;
             if (isSelected) {
                 r = 0.1f; g = 0.95f; b = 1.0f;
@@ -210,27 +229,33 @@ public class HexapodDebugRenderer {
                     lc.x + hw + pad, lc.y + hh + pad, lc.z + hl + pad,
                     r, g, b, 0.95f * alphaScale
             );
+        }
 
-            // 2. 装着中の簡易3Dパーツモデル (仮の立体パーツフレーム＋対角線クロス)
-            if (isInstalled) {
-                double iw = hw * 0.78;
-                double ih = hh * 0.72;
-                double il = hl * 0.78;
-                float pr = "slot_motor".equals(slot.slotName()) ? 1.0f : 0.15f;
-                float pg = "slot_motor".equals(slot.slotName()) ? 0.65f : 0.90f;
-                float pb = "slot_motor".equals(slot.slotName()) ? 0.10f : 0.95f;
-                renderBoundingBox(
-                        pose, consumer,
-                        lc.x - iw, lc.y - ih, lc.z - il,
-                        lc.x + iw, lc.y + ih, lc.z + il,
-                        pr, pg, pb, 0.95f * alphaScale
-                );
-                // パーツ実体を示す内部対角ライン
-                line(pose, consumer, new Vec3(lc.x - iw, lc.y - ih, lc.z - il), new Vec3(lc.x + iw, lc.y + ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
-                line(pose, consumer, new Vec3(lc.x + iw, lc.y - ih, lc.z - il), new Vec3(lc.x - iw, lc.y + ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
-                line(pose, consumer, new Vec3(lc.x - iw, lc.y + ih, lc.z - il), new Vec3(lc.x + iw, lc.y - ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
-                line(pose, consumer, new Vec3(lc.x + iw, lc.y + ih, lc.z - il), new Vec3(lc.x - iw, lc.y - ih, lc.z + il), pr, pg, pb, 0.85f * alphaScale);
-            }
+        // パス2: 装着中パーツの ItemStack をスロット枠中央に3Dレンダリング (バッファ競合を防ぐため別パスで描画)
+        ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
+        for (com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.SlotBounds slot : slots) {
+            ItemStack installedStack = resolveInstalledPartStack(hexapod, slot.slotName());
+            if (installedStack.isEmpty()) continue;
+
+            Vec3 lc = slot.localCenter();
+            // スロット枠サイズに自動フィットさせ、外装リフト連動で滑らかにスケールイン
+            float fitDim = (float) Math.min(slot.width(), Math.min(slot.length(), slot.height() * 1.5));
+            float itemScale = Mth.clamp(fitDim * 1.35f, 0.18f, 0.55f) * alphaScale;
+
+            poseStack.pushPose();
+            poseStack.translate(lc.x, lc.y, lc.z);
+            poseStack.scale(itemScale, itemScale, itemScale);
+            itemRenderer.renderStatic(
+                    installedStack,
+                    ItemDisplayContext.FIXED,
+                    packedLight,
+                    OverlayTexture.NO_OVERLAY,
+                    poseStack,
+                    bufferSource,
+                    hexapod.level(),
+                    0
+            );
+            poseStack.popPose();
         }
     }
 
