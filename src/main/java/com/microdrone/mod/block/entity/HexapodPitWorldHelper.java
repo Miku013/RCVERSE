@@ -18,8 +18,8 @@ import java.util.Optional;
  */
 public final class HexapodPitWorldHelper {
 
-    /** 天板上の基準Yオフセット (RcPitStationBlockEntityRenderer と完全一致) */
-    public static final double TABLE_TOP_Y = 0.88;
+    /** 天板上の基準Yオフセット (胴体底面が天板のすぐ上に乗るメンテナンススタンド風のジャスト高さ) */
+    public static final double TABLE_TOP_Y = 0.58;
     /** 天板上の多脚ロボット描画スケール */
     public static final float HEXAPOD_SCALE = 0.65F;
     /** 視線レイキャスト時のクリックしやすさ余裕 (ワールド空間メートル) */

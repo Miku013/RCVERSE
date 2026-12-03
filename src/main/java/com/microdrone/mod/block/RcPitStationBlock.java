@@ -46,7 +46,7 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
     // 作業台の形状（厚さ14ドットの台座天板）
     protected static final VoxelShape SHAPE = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.875, 1.0);
     // 多脚ロボット搭載時のインタラクション形状（天板上の機体・スロットを直接狙ってクリック可能）
-    protected static final VoxelShape SHAPE_WITH_HEXAPOD = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.55, 1.0);
+    protected static final VoxelShape SHAPE_WITH_HEXAPOD = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.30, 1.0);
 
     public RcPitStationBlock(Properties properties) {
         super(properties);
