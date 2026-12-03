@@ -62,6 +62,7 @@ public class ClientModEvents {
         com.microdrone.mod.client.chunk.ClientChunkEvents.register();
         DroneHudOverlay.register();
         RcCarHudOverlay.register();
+        com.microdrone.mod.client.gui.HexapodPitWorldHudOverlay.register();
         TankGunnerHudOverlay.register();
         PlaneFlightHudOverlay.register();
         DroneSoundManager.register();

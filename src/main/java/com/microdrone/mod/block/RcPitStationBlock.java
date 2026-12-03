@@ -1,11 +1,13 @@
 package com.microdrone.mod.block;
 
+import com.microdrone.mod.block.entity.HexapodPitWorldHelper;
 import com.microdrone.mod.block.entity.ModBlockEntities;
 import com.microdrone.mod.block.entity.RcPitStationBlockEntity;
 import com.microdrone.mod.item.*;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
@@ -22,6 +24,8 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
@@ -29,15 +33,20 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import javax.annotation.Nullable;
+
 /**
  * RCピット作業台ブロック。
- * 設置してRCマシンを載せることで、3Dビューで360度自由回転しながら鑑賞・セッティングを行えます。
+ * 設置してRCマシンを載せることで、3Dビューでの鑑賞・セッティング、
+ * および多脚ロボットの完全インワールド3D分解整備を行えます。
  */
 public class RcPitStationBlock extends HorizontalDirectionalBlock implements EntityBlock {
     public static final MapCodec<RcPitStationBlock> CODEC = simpleCodec(RcPitStationBlock::new);
 
     // 作業台の形状（厚さ14ドットの台座天板）
     protected static final VoxelShape SHAPE = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.875, 1.0);
+    // 多脚ロボット搭載時のインタラクション形状（天板上の機体・スロットを直接狙ってクリック可能）
+    protected static final VoxelShape SHAPE_WITH_HEXAPOD = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.55, 1.0);
 
     public RcPitStationBlock(Properties properties) {
         super(properties);
@@ -66,12 +75,31 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof RcPitStationBlockEntity station
+                && !station.getStoredVehicle().isEmpty()
+                && station.getStoredVehicle().getItem() instanceof RcHexapodItem) {
+            return SHAPE_WITH_HEXAPOD;
+        }
+        return SHAPE;
+    }
+
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new RcPitStationBlockEntity(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        return type == ModBlockEntities.RC_PIT_STATION.get()
+                ? (lvl, p, st, be) -> RcPitStationBlockEntity.tick(lvl, p, st, (RcPitStationBlockEntity) be)
+                : null;
     }
 
     @Override
@@ -81,10 +109,52 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
 
-        // 手持ちがRCビークルアイテムの場合: 作業台にセット（既存マシンと交換）してGUIを開く
+        // 1. 多脚ロボットが既に載っていて「インワールド整備中」の場合
+        if (!station.getStoredVehicle().isEmpty()
+                && station.getStoredVehicle().getItem() instanceof RcHexapodItem
+                && station.isMaintenanceOpen()) {
+            if (!level.isClientSide) {
+                if (!station.isMaintenanceOwnedBy(player)) {
+                    player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
+                    return ItemInteractionResult.SUCCESS;
+                }
+                // スニーク右クリック: 整備確定＆外装閉鎖
+                if (player.isShiftKeyDown()) {
+                    station.commitMaintenance(player);
+                    return ItemInteractionResult.SUCCESS;
+                }
+                // バッテリー／モーターを持ってスロットを狙って右クリック: 直接換装
+                boolean isBatteryItem = stack.getItem() instanceof DroneBatteryItem;
+                boolean isMotorItem = stack.getItem() instanceof DroneMotorItem;
+                if (isBatteryItem || isMotorItem) {
+                    String hitSlot = HexapodPitWorldHelper.raycastSlot(pos, state, player);
+                    if (isBatteryItem && "slot_battery".equals(hitSlot)) {
+                        station.installOrSwapPart(player, "slot_battery", stack);
+                    } else if (isMotorItem && "slot_motor".equals(hitSlot)) {
+                        station.installOrSwapPart(player, "slot_motor", stack);
+                    } else if (isBatteryItem) {
+                        player.displayClientMessage(Component.literal("§eバッテリー枠（後部）に照準を合わせて右クリックしてください"), true);
+                    } else {
+                        player.displayClientMessage(Component.literal("§eモーター枠（中央）に照準を合わせて右クリックしてください"), true);
+                    }
+                    return ItemInteractionResult.SUCCESS;
+                }
+            } else {
+                if (player.isShiftKeyDown() || stack.getItem() instanceof DroneBatteryItem || stack.getItem() instanceof DroneMotorItem) {
+                    return ItemInteractionResult.SUCCESS;
+                }
+            }
+        }
+
+        // 2. 手持ちがRCビークルアイテムの場合: 作業台にセット（既存マシンと交換）
         if (isVehicleItem(stack)) {
+            boolean isHexapod = stack.getItem() instanceof RcHexapodItem;
             ItemStack vehicleToStore = stack.copyWithCount(1);
             if (!level.isClientSide) {
+                // 整備中だった場合は安全にロールバックしてから入れ替え
+                if (station.isMaintenanceOpen()) {
+                    station.cancelMaintenanceAndRollback(player);
+                }
                 ItemStack oldVehicle = station.getStoredVehicle();
                 station.setStoredVehicle(stack.split(1));
                 level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.BLOCKS, 0.8F, 1.2F);
@@ -93,9 +163,16 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                         player.drop(oldVehicle, false);
                     }
                 }
+                // 多脚ロボットはGUIを開かず、その場でインワールド整備モード（外装自動フェードアウト）を開始
+                if (isHexapod) {
+                    station.startMaintenance(player);
+                }
             } else {
                 station.setStoredVehicle(vehicleToStore);
-                openPitScreen(station, pos, vehicleToStore);
+                // 多脚ロボット以外の既存車種は従来通りピットGUI画面を開く
+                if (!isHexapod) {
+                    openPitScreen(station, pos, vehicleToStore);
+                }
             }
             return ItemInteractionResult.SUCCESS;
         }
@@ -110,8 +187,56 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
             return InteractionResult.PASS;
         }
 
-        // スニーク素手クリック: 載っているマシンを取り出す
-        if (player.isShiftKeyDown() && !station.getStoredVehicle().isEmpty()) {
+        ItemStack stored = station.getStoredVehicle();
+        if (stored.isEmpty()) {
+            return InteractionResult.PASS;
+        }
+
+        // 多脚ロボットが載っている場合: 完全インワールド操作（GUIは開かない）
+        if (stored.getItem() instanceof RcHexapodItem) {
+            if (!level.isClientSide) {
+                if (station.isMaintenanceOpen()) {
+                    if (!station.isMaintenanceOwnedBy(player)) {
+                        player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
+                        return InteractionResult.SUCCESS;
+                    }
+                    // スニーク素手クリック: 整備確定＆外装閉鎖
+                    if (player.isShiftKeyDown()) {
+                        station.commitMaintenance(player);
+                        return InteractionResult.SUCCESS;
+                    }
+                    // 素手でスロットを狙って右クリック: パーツ取り外し / それ以外なら整備確定＆外装閉鎖
+                    String hitSlot = HexapodPitWorldHelper.raycastSlot(pos, state, player);
+                    if ("slot_battery".equals(hitSlot) || "slot_motor".equals(hitSlot)) {
+                        station.removePart(player, hitSlot);
+                    } else if ("weapon_top".equals(hitSlot)) {
+                        player.displayClientMessage(Component.literal("§7上面武装スロットは次期フェーズで実装予定です"), true);
+                    } else {
+                        station.commitMaintenance(player);
+                    }
+                } else {
+                    // 外装閉鎖中: スニーク素手クリックで機体回収 / 通常素手クリックで外装を開いて整備開始
+                    if (player.isShiftKeyDown()) {
+                        ItemStack vehicle = station.getStoredVehicle();
+                        station.setStoredVehicle(ItemStack.EMPTY);
+                        level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.8F, 1.0F);
+                        if (!player.getInventory().add(vehicle)) {
+                            player.drop(vehicle, false);
+                        }
+                    } else {
+                        station.startMaintenance(player);
+                    }
+                }
+            } else {
+                if (!station.isMaintenanceOpen() && player.isShiftKeyDown()) {
+                    station.setStoredVehicle(ItemStack.EMPTY);
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        // 他車種: スニーク素手クリックで機体を取り出す（既存動作を維持）
+        if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 ItemStack vehicle = station.getStoredVehicle();
                 station.setStoredVehicle(ItemStack.EMPTY);
@@ -125,15 +250,11 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
             return InteractionResult.SUCCESS;
         }
 
-        // 通常素手クリック: マシンが載っていればピット画面を開く
-        if (!station.getStoredVehicle().isEmpty()) {
-            if (level.isClientSide) {
-                openPitScreen(station, pos, station.getStoredVehicle());
-            }
-            return InteractionResult.SUCCESS;
+        // 他車種: 通常素手クリックで既存ピット画面を開く
+        if (level.isClientSide) {
+            openPitScreen(station, pos, stored);
         }
-
-        return InteractionResult.PASS;
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -141,9 +262,7 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
         if (!state.is(newState.getBlock())) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof RcPitStationBlockEntity station) {
-                if (!station.getStoredVehicle().isEmpty()) {
-                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), station.getStoredVehicle());
-                }
+                station.dropAllOnBreak();
             }
             super.onRemove(state, level, pos, newState, isMoving);
         }
