@@ -114,6 +114,32 @@ public class ClientModEvents {
                 return this.renderer;
             }
         }, ModItems.DRONE_CONTROLLER.get());
+
+        // バッテリー Tier 1〜4 の GeckoLib 3D アイテムレンダラー (未配置Tierは2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private DroneBatteryItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new DroneBatteryItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.BATTERY_TIER_1.get(), ModItems.BATTERY_TIER_2.get(), ModItems.BATTERY_TIER_3.get(), ModItems.BATTERY_TIER_4.get());
+
+        // モーター Tier 1〜4 の GeckoLib 3D アイテムレンダラー (未配置Tierは2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.MOTOR_TIER_1.get(), ModItems.MOTOR_TIER_2.get(), ModItems.MOTOR_TIER_3.get(), ModItems.MOTOR_TIER_4.get());
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -123,6 +149,8 @@ public class ClientModEvents {
     private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
             CarConfigManager.loadConfigs();
+            com.microdrone.mod.client.model.DroneBatteryModel.clearCache();
+            com.microdrone.mod.client.model.DroneMotorModel.clearCache();
 
             // 多脚ロボット(ヘキサポッド)の胴体・兵装 .geo.json 自動サイズ解析 (保護対策 #4)
             // 他車種(CarConfigManager)と例外分離し、破損した自作モデルでも安全にフォールバック
@@ -149,5 +177,7 @@ public class ClientModEvents {
 
     private static void registerAdditionalModels(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
         event.register(DroneControllerItemRenderer.GUI_MODEL);
+        DroneBatteryItemRenderer.GUI_MODELS.values().forEach(event::register);
+        com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer.GUI_MODELS.values().forEach(event::register);
     }
 }
