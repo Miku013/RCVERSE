@@ -92,6 +92,13 @@
   <em>No menu screens! Place your machine on the Pit Station—its shell lifts &amp; fades away in-world so you can swap parts directly!</em>
 </p>
 
+<table align="center" style="width: 100%; text-align: center;">
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Miku013/RCVERSE/main/docs/images/v120/pit_rc_car.jpg" width="98%" style="border-radius: 6px;"><br><b>RC Car Open-Chassis Maintenance</b><br><em>4-wheel tires, battery &amp; motor bays exposed in-world</em></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Miku013/RCVERSE/main/docs/images/v120/pit_hexapod.jpg" width="98%" style="border-radius: 6px;"><br><b>RC Hexapod Open-Shell Maintenance</b><br><em>Direct aiming &amp; right-click part swapping on the bench</em></td>
+  </tr>
+</table>
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/Miku013/RCVERSE/main/docs/images/v120/hexapod_render.png" width="42%" alt="RC Hexapod Walker Render">
   <br>
