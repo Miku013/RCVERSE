@@ -265,6 +265,44 @@ public class HexapodDebugRenderer {
         }
     }
 
+    /**
+     * RCカーのインワールド整備モード専用:
+     * 作業台天板上のRCカー前後4輪にタイヤ交換ハイライト枠を描画する
+     */
+    public static void renderCarTireSlots(PoseStack poseStack, MultiBufferSource bufferSource,
+                                          ItemStack carStack, @javax.annotation.Nullable String hoveredSlot) {
+        VertexConsumer consumer = bufferSource.getBuffer(DEBUG_LINES);
+        PoseStack.Pose pose = poseStack.last();
+
+        for (com.microdrone.mod.block.entity.RcCarPitWorldHelper.WheelSlotBox wb :
+                com.microdrone.mod.block.entity.RcCarPitWorldHelper.getWheelBoxes(carStack)) {
+            Vec3 lc = wb.localCenter();
+            boolean isHovered = wb.slotName().equals(hoveredSlot);
+            boolean isFront = com.microdrone.mod.block.entity.RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(wb.slotName());
+
+            float r, g, b;
+            if (isHovered) {
+                r = 1.0f; g = 0.92f; b = 0.2f; // 照準中: 明るい黄色
+            } else if (isFront) {
+                r = 0.2f; g = 0.9f; b = 1.0f;  // 前輪: シアン
+            } else {
+                r = 0.35f; g = 0.95f; b = 0.45f; // 後輪: グリーン
+            }
+
+            double pad = isHovered ? 0.012 : 0.003;
+            double hw = wb.width() * 0.5 + pad;
+            double hh = wb.height() * 0.5 + pad;
+            double hl = wb.length() * 0.5 + pad;
+
+            renderBoundingBox(
+                    pose, consumer,
+                    lc.x - hw, lc.y - hh, lc.z - hl,
+                    lc.x + hw, lc.y + hh, lc.z + hl,
+                    r, g, b, isHovered ? 0.98f : 0.72f
+            );
+        }
+    }
+
     private static void renderBoundingBox(PoseStack.Pose pose, VertexConsumer consumer,
                                           double minX, double minY, double minZ,
                                           double maxX, double maxY, double maxZ,

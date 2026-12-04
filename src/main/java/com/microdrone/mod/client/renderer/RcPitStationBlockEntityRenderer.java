@@ -75,6 +75,21 @@ public class RcPitStationBlockEntityRenderer implements BlockEntityRenderer<RcPi
                 0.0F
         );
 
+        // RCカー整備中: 前後4輪の3Dハイライト枠をワールド上に直接描画
+        if (vehicle.getItem() instanceof com.microdrone.mod.item.RcCarItem && blockEntity.isMaintenanceOpen()) {
+            String hoveredSlot = null;
+            Player localPlayer = Minecraft.getInstance().player;
+            if (localPlayer != null && localPlayer.distanceToSqr(
+                    blockEntity.getBlockPos().getX() + 0.5,
+                    blockEntity.getBlockPos().getY() + 0.5,
+                    blockEntity.getBlockPos().getZ() + 0.5) <= RcPitStationBlockEntity.CANCEL_DISTANCE * RcPitStationBlockEntity.CANCEL_DISTANCE) {
+                hoveredSlot = com.microdrone.mod.block.entity.RcCarPitWorldHelper.raycastTireSlot(
+                        blockEntity.getBlockPos(), blockEntity.getBlockState(), vehicle, localPlayer);
+            }
+            com.microdrone.mod.client.renderer.hexapod.HexapodDebugRenderer.renderCarTireSlots(
+                    poseStack, bufferSource, vehicle, hoveredSlot);
+        }
+
         poseStack.popPose();
     }
 

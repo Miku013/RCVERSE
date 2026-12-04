@@ -141,6 +141,19 @@ public class ClientModEvents {
                 return this.renderer;
             }
         }, ModItems.MOTOR_TIER_1.get(), ModItems.MOTOR_TIER_2.get(), ModItems.MOTOR_TIER_3.get(), ModItems.MOTOR_TIER_4.get());
+
+        // RCカー用換装タイヤ 5種の GeckoLib 3D アイテムレンダラー (未配置は2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private com.microdrone.mod.client.renderer.item.RcTireItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new com.microdrone.mod.client.renderer.item.RcTireItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.TIRE_NORMAL.get(), ModItems.TIRE_DRIFT.get(), ModItems.TIRE_GRIP.get(), ModItems.TIRE_OFFROAD.get(), ModItems.TIRE_SPIKE.get());
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -152,6 +165,7 @@ public class ClientModEvents {
             CarConfigManager.loadConfigs();
             com.microdrone.mod.client.model.DroneBatteryModel.clearCache();
             com.microdrone.mod.client.model.DroneMotorModel.clearCache();
+            com.microdrone.mod.client.model.RcTireModel.clearCache();
 
             // 多脚ロボット(ヘキサポッド)の胴体・兵装 .geo.json 自動サイズ解析 (保護対策 #4)
             // 他車種(CarConfigManager)と例外分離し、破損した自作モデルでも安全にフォールバック
@@ -180,5 +194,6 @@ public class ClientModEvents {
         event.register(DroneControllerItemRenderer.GUI_MODEL);
         DroneBatteryItemRenderer.GUI_MODELS.values().forEach(event::register);
         com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer.GUI_MODELS.values().forEach(event::register);
+        com.microdrone.mod.client.renderer.item.RcTireItemRenderer.GUI_MODELS.values().forEach(event::register);
     }
 }

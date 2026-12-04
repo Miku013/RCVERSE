@@ -2,7 +2,9 @@ package com.microdrone.mod.block.entity;
 
 import com.microdrone.mod.item.DroneBatteryItem;
 import com.microdrone.mod.item.DroneMotorItem;
+import com.microdrone.mod.item.RcCarItem;
 import com.microdrone.mod.item.RcHexapodItem;
+import com.microdrone.mod.item.RcTireItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
@@ -113,11 +115,14 @@ public class RcPitStationBlockEntity extends BlockEntity {
     }
 
     /**
-     * インワールド整備モードを開始（スナップショット保存＆外装オープン）
+     * インワールド整備モードを開始（スナップショット保存＆多脚ロボは外装オープン／RCカーは4輪ハイライト開始）
      */
     public void startMaintenance(Player player) {
         if (this.level == null || this.level.isClientSide) return;
-        if (this.storedVehicle.isEmpty() || !(this.storedVehicle.getItem() instanceof RcHexapodItem)) return;
+        if (this.storedVehicle.isEmpty()) return;
+        boolean isHexapod = this.storedVehicle.getItem() instanceof RcHexapodItem;
+        boolean isCar = this.storedVehicle.getItem() instanceof RcCarItem;
+        if (!isHexapod && !isCar) return;
 
         this.maintenanceOpen = true;
         this.maintenancePlayerId = player.getUUID();
@@ -129,7 +134,55 @@ public class RcPitStationBlockEntity extends BlockEntity {
         syncToClients();
 
         this.level.playSound(null, this.worldPosition, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7f, 1.25f);
-        player.displayClientMessage(Component.literal("§b[整備開始] §f部位を狙ってパーツ右クリックで交換 / 素手で取外 / スニーク右クリックで完了"), true);
+        if (isHexapod) {
+            player.displayClientMessage(Component.literal("§b[整備開始] §f部位を狙ってパーツ右クリックで交換 / 素手で取外 / スニーク右クリックで完了"), true);
+        } else {
+            player.displayClientMessage(Component.literal("§b[タイヤ整備開始] §f前輪/後輪を狙ってタイヤ右クリックで交換 / スニーク右クリックで確定"), true);
+        }
+    }
+
+    /**
+     * RCカーの前輪／後輪へ手持ちタイヤ(rc_tire_*)を装着・交換（元タイヤは確定時までエスクロー保管）
+     */
+    public boolean installOrSwapCarTire(Player player, String slotName, ItemStack heldStack) {
+        if (this.level == null || this.level.isClientSide || !this.maintenanceOpen) return false;
+        if (this.storedVehicle.isEmpty() || !(this.storedVehicle.getItem() instanceof RcCarItem)) return false;
+        if (!(heldStack.getItem() instanceof RcTireItem newTireItem)) return false;
+
+        boolean isFront = RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(slotName);
+        boolean isRear = RcCarPitWorldHelper.SLOT_TIRE_REAR.equals(slotName);
+        if (!isFront && !isRear) return false;
+
+        String nbtKey = isFront ? "FrontTire" : "RearTire";
+        CustomData customData = this.storedVehicle.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+        CompoundTag tag = customData.copyTag();
+
+        RcTireItem.TireType oldType = RcTireItem.TireType.fromId(tag.contains(nbtKey) ? tag.getString(nbtKey) : "normal");
+        RcTireItem.TireType newType = newTireItem.getTireType();
+        if (oldType == newType) {
+            player.displayClientMessage(Component.literal("§7すでに同じタイヤ（" + newType.getId().toUpperCase() + "）が装着されています"), true);
+            return false;
+        }
+
+        ItemStack toInstall = heldStack.split(1);
+        this.insertedEscrow.add(toInstall.copy());
+
+        ItemStack oldTireStack = RcTireItem.createStackForType(oldType);
+        if (!removeMatchingFromEscrow(this.insertedEscrow, oldTireStack)) {
+            this.removedEscrow.add(oldTireStack);
+        } else {
+            giveOrDrop(player, oldTireStack);
+        }
+
+        tag.putString(nbtKey, newType.getId());
+        this.storedVehicle.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        setChanged();
+        syncToClients();
+
+        this.level.playSound(null, this.worldPosition, SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.BLOCKS, 0.75f, 1.45f);
+        String posLabel = isFront ? "前輪" : "後輪";
+        player.displayClientMessage(Component.literal("§a✔ " + posLabel + "に " + toInstall.getHoverName().getString() + " §fを仮装着（スニーク右クリックで確定）"), true);
+        return true;
     }
 
     /**

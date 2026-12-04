@@ -2,6 +2,7 @@ package com.microdrone.mod.block;
 
 import com.microdrone.mod.block.entity.HexapodPitWorldHelper;
 import com.microdrone.mod.block.entity.ModBlockEntities;
+import com.microdrone.mod.block.entity.RcCarPitWorldHelper;
 import com.microdrone.mod.block.entity.RcPitStationBlockEntity;
 import com.microdrone.mod.item.*;
 import com.mojang.serialization.MapCodec;
@@ -47,6 +48,8 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
     protected static final VoxelShape SHAPE = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.875, 1.0);
     // 多脚ロボット搭載時のインタラクション形状（天板上の機体・スロットを直接狙ってクリック可能）
     protected static final VoxelShape SHAPE_WITH_HEXAPOD = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.30, 1.0);
+    // RCカー搭載時のインタラクション形状（天板上の前後輪を直接狙ってクリック可能）
+    protected static final VoxelShape SHAPE_WITH_CAR = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.18, 1.0);
 
     public RcPitStationBlock(Properties properties) {
         super(properties);
@@ -76,10 +79,13 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof RcPitStationBlockEntity station
-                && !station.getStoredVehicle().isEmpty()
-                && station.getStoredVehicle().getItem() instanceof RcHexapodItem) {
-            return SHAPE_WITH_HEXAPOD;
+        if (be instanceof RcPitStationBlockEntity station && !station.getStoredVehicle().isEmpty()) {
+            if (station.getStoredVehicle().getItem() instanceof RcHexapodItem) {
+                return SHAPE_WITH_HEXAPOD;
+            }
+            if (station.getStoredVehicle().getItem() instanceof RcCarItem) {
+                return SHAPE_WITH_CAR;
+            }
         }
         return SHAPE;
     }
@@ -146,9 +152,40 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
             }
         }
 
+        // 1.5 RCカーが既に載っていて「インワールド整備中」の場合
+        if (!station.getStoredVehicle().isEmpty()
+                && station.getStoredVehicle().getItem() instanceof RcCarItem
+                && station.isMaintenanceOpen()) {
+            if (!level.isClientSide) {
+                if (!station.isMaintenanceOwnedBy(player)) {
+                    player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
+                    return ItemInteractionResult.SUCCESS;
+                }
+                // スニーク右クリック: 整備確定＆元タイヤ返却
+                if (player.isShiftKeyDown()) {
+                    station.commitMaintenance(player);
+                    return ItemInteractionResult.SUCCESS;
+                }
+                // タイヤアイテムを持って前輪／後輪を狙って右クリック: 直接換装
+                if (stack.getItem() instanceof RcTireItem) {
+                    String hitSlot = RcCarPitWorldHelper.raycastTireSlot(pos, state, station.getStoredVehicle(), player);
+                    if (RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(hitSlot) || RcCarPitWorldHelper.SLOT_TIRE_REAR.equals(hitSlot)) {
+                        station.installOrSwapCarTire(player, hitSlot, stack);
+                    } else {
+                        player.displayClientMessage(Component.literal("§e交換したい前輪または後輪の枠に照準を合わせて右クリックしてください"), true);
+                    }
+                    return ItemInteractionResult.SUCCESS;
+                }
+            } else {
+                if (player.isShiftKeyDown() || stack.getItem() instanceof RcTireItem) {
+                    return ItemInteractionResult.SUCCESS;
+                }
+            }
+        }
+
         // 2. 手持ちがRCビークルアイテムの場合: 作業台にセット（既存マシンと交換）
         if (isVehicleItem(stack)) {
-            boolean isHexapod = stack.getItem() instanceof RcHexapodItem;
+            boolean isInWorldVehicle = (stack.getItem() instanceof RcHexapodItem) || (stack.getItem() instanceof RcCarItem);
             ItemStack vehicleToStore = stack.copyWithCount(1);
             if (!level.isClientSide) {
                 // 整備中だった場合は安全にロールバックしてから入れ替え
@@ -163,14 +200,14 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                         player.drop(oldVehicle, false);
                     }
                 }
-                // 多脚ロボットはGUIを開かず、その場でインワールド整備モード（外装自動フェードアウト）を開始
-                if (isHexapod) {
+                // 多脚ロボット／RCカーはGUIを開かず、その場でインワールド整備モードを開始
+                if (isInWorldVehicle) {
                     station.startMaintenance(player);
                 }
             } else {
                 station.setStoredVehicle(vehicleToStore);
-                // 多脚ロボット以外の既存車種は従来通りピットGUI画面を開く
-                if (!isHexapod) {
+                // 上記以外の既存車種は従来通りピットGUI画面を開く
+                if (!isInWorldVehicle) {
                     openPitScreen(station, pos, vehicleToStore);
                 }
             }
@@ -216,6 +253,37 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                     }
                 } else {
                     // 外装閉鎖中: スニーク素手クリックで機体回収 / 通常素手クリックで外装を開いて整備開始
+                    if (player.isShiftKeyDown()) {
+                        ItemStack vehicle = station.getStoredVehicle();
+                        station.setStoredVehicle(ItemStack.EMPTY);
+                        level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.8F, 1.0F);
+                        if (!player.getInventory().add(vehicle)) {
+                            player.drop(vehicle, false);
+                        }
+                    } else {
+                        station.startMaintenance(player);
+                    }
+                }
+            } else {
+                if (!station.isMaintenanceOpen() && player.isShiftKeyDown()) {
+                    station.setStoredVehicle(ItemStack.EMPTY);
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        // RCカーが載っている場合: 完全インワールドタイヤ整備（GUIは開かない）
+        if (stored.getItem() instanceof RcCarItem) {
+            if (!level.isClientSide) {
+                if (station.isMaintenanceOpen()) {
+                    if (!station.isMaintenanceOwnedBy(player)) {
+                        player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
+                        return InteractionResult.SUCCESS;
+                    }
+                    // 素手クリック（またはスニーク素手クリック）で整備確定＆元タイヤ返却
+                    station.commitMaintenance(player);
+                } else {
+                    // 非整備中: スニーク素手クリックで機体回収 / 通常素手クリックでタイヤ整備開始
                     if (player.isShiftKeyDown()) {
                         ItemStack vehicle = station.getStoredVehicle();
                         station.setStoredVehicle(ItemStack.EMPTY);

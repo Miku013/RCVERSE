@@ -1,10 +1,13 @@
 package com.microdrone.mod.client.gui;
 
 import com.microdrone.mod.block.entity.HexapodPitWorldHelper;
+import com.microdrone.mod.block.entity.RcCarPitWorldHelper;
 import com.microdrone.mod.block.entity.RcPitStationBlockEntity;
 import com.microdrone.mod.item.DroneBatteryItem;
 import com.microdrone.mod.item.DroneMotorItem;
+import com.microdrone.mod.item.RcCarItem;
 import com.microdrone.mod.item.RcHexapodItem;
+import com.microdrone.mod.item.RcTireItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -45,7 +48,16 @@ public class HexapodPitWorldHudOverlay {
         if (!(be instanceof RcPitStationBlockEntity station)) return;
 
         ItemStack vehicle = station.getStoredVehicle();
-        if (vehicle.isEmpty() || !(vehicle.getItem() instanceof RcHexapodItem)) return;
+        if (vehicle.isEmpty()) return;
+
+        // RCカー整備中のクロスヘアHUD
+        if (vehicle.getItem() instanceof RcCarItem) {
+            if (!station.isMaintenanceOpen()) return;
+            renderCarTireHud(event.getGuiGraphics(), mc.font, pos, station, vehicle, player);
+            return;
+        }
+
+        if (!(vehicle.getItem() instanceof RcHexapodItem)) return;
         if (!station.isMaintenanceOpen() || station.clientExteriorLift < 0.35f) return;
 
         String hitSlot = HexapodPitWorldHelper.raycastSlot(pos, station.getBlockState(), player);
@@ -99,6 +111,52 @@ public class HexapodPitWorldHudOverlay {
         } else {
             line1 = "§b[整備モード] §fパーツ枠に照準を合わせて右クリック";
             line2 = "§7[スニーク右クリック] 整備確定＆外装閉鎖  §8(離れるとキャンセル)";
+            borderColor = 0xFF475569;
+        }
+
+        int w = Math.max(font.width(line1), font.width(line2)) + 14;
+        int x = cx - w / 2;
+        graphics.fill(x, baseY, x + w, baseY + 26, 0xCC0B1120);
+        graphics.renderOutline(x, baseY, w, 26, borderColor);
+        graphics.drawCenteredString(font, line1, cx, baseY + 4, 0xFFFFFF);
+        graphics.drawCenteredString(font, line2, cx, baseY + 15, 0xCBD5E1);
+    }
+
+    private void renderCarTireHud(GuiGraphics graphics, Font font, BlockPos pos,
+                                  RcPitStationBlockEntity station, ItemStack vehicle, Player player) {
+        String hitSlot = RcCarPitWorldHelper.raycastTireSlot(pos, station.getBlockState(), vehicle, player);
+        int cx = graphics.guiWidth() / 2;
+        int baseY = graphics.guiHeight() / 2 + 16;
+
+        String line1;
+        String line2;
+        int borderColor;
+
+        if (hitSlot != null) {
+            boolean isFront = RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(hitSlot);
+            String nbtKey = isFront ? "FrontTire" : "RearTire";
+            CustomData customData = vehicle.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+            CompoundTag tag = customData.copyTag();
+            String currentId = tag.contains(nbtKey) ? tag.getString(nbtKey) : "normal";
+            RcTireItem.TireType currentType = RcTireItem.TireType.fromId(currentId);
+
+            ItemStack held = player.getMainHandItem();
+            String posLabel = isFront ? "§b前輪 (FRONT)" : "§a後輪 (REAR)";
+            line1 = "🛞 " + posLabel + " §f: " + currentType.getColor() + currentType.getId().toUpperCase();
+
+            if (held.getItem() instanceof RcTireItem heldTire) {
+                if (heldTire.getTireType() == currentType) {
+                    line2 = "§7すでに同じタイヤが装着されています";
+                } else {
+                    line2 = "§e[右クリック] §f" + held.getHoverName().getString() + " に交換";
+                }
+            } else {
+                line2 = "§7タイヤを持って右クリックで交換 / スニーク右クリックで確定";
+            }
+            borderColor = isFront ? 0xFF38BDF8 : 0xFF4ADE80;
+        } else {
+            line1 = "§b[RCカー タイヤ整備モード] §f前輪または後輪に照準を合わせて右クリック";
+            line2 = "§7[スニーク右クリック / 素手クリック] 整備確定  §8(離れるとロールバック)";
             borderColor = 0xFF475569;
         }
 

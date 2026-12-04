@@ -1,7 +1,10 @@
 package com.microdrone.mod.client.renderer;
 
 import com.microdrone.mod.client.model.RcCarGeoModel;
+import com.microdrone.mod.client.model.RcTireModel;
+import com.microdrone.mod.client.renderer.item.RcTireItemRenderer;
 import com.microdrone.mod.entity.RcCarEntity;
+import com.microdrone.mod.item.RcTireItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -9,14 +12,29 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.cache.object.GeoCube;
+import software.bernie.geckolib.cache.object.GeoQuad;
+import software.bernie.geckolib.cache.object.GeoVertex;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.util.RenderUtil;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
+
+    private record WheelReplacement(Matrix4f poseMatrix, float centerX, float centerY, float centerZ,
+                                    float targetWidthX, float targetDiameterYZ, boolean isLeftSide,
+                                    RcTireItem.TireType tireType) {}
+
+    private final List<WheelReplacement> pendingWheelReplacements = new ArrayList<>(4);
 
     // 通常ライト／ブレーキ強発光の加算カラー (ARGB)
     private static final int EMISSIVE_COLOR_FRONT = 0xFFD8D8D8;
@@ -112,9 +130,40 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
         }
 
+        this.pendingWheelReplacements.clear();
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
 
         poseStack.popPose();
+
+        // バッファ競合を防ぐため、車体本体・ガラス・発光レイヤー描画完了後に差し替え3Dタイヤを一括描画
+        if (!this.pendingWheelReplacements.isEmpty()) {
+            renderPendingWheels(bufferSource, packedLight);
+            this.pendingWheelReplacements.clear();
+        }
+    }
+
+    private void renderPendingWheels(MultiBufferSource bufferSource, int packedLight) {
+        RcTireItemRenderer tireRenderer = RcTireItemRenderer.getShared();
+        for (WheelReplacement wr : this.pendingWheelReplacements) {
+            ItemStack tireStack = RcTireItem.createStackForType(wr.tireType());
+            RcTireModel.TireModelBounds modelBounds = RcTireModel.getTireBounds(wr.tireType());
+
+            float sx = wr.targetWidthX() / Math.max(0.05F, modelBounds.widthX());
+            float syz = wr.targetDiameterYZ() / Math.max(0.05F, modelBounds.diameterYZ());
+
+            PoseStack wheelPose = new PoseStack();
+            wheelPose.last().pose().set(wr.poseMatrix());
+            wheelPose.last().normal().set(wr.poseMatrix()).invert().transpose();
+
+            wheelPose.translate(wr.centerX(), wr.centerY(), wr.centerZ());
+            if (wr.isLeftSide()) {
+                // 左輪はY軸180度反転し、ホイールの表側(+X)が常に車体の外側を向くように揃える
+                wheelPose.mulPose(Axis.YP.rotationDegrees(180.0F));
+            }
+            wheelPose.scale(sx, syz, syz);
+
+            tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight, OverlayTexture.NO_OVERLAY);
+        }
     }
 
     @Override
@@ -154,6 +203,19 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             return;
         }
 
+        // BASEパス: 交換タイヤの3Dモデル(.geo.json)が配置されている場合、デフォルトホイール描画をスキップして後段で3D差し替え
+        String lowerName = bone.getName().toLowerCase(Locale.ROOT);
+        boolean isFrontWheel = "wheel_fl".equals(lowerName) || "wheel_fr".equals(lowerName);
+        boolean isRearWheel = "wheel_rl".equals(lowerName) || "wheel_rr".equals(lowerName);
+        if (isFrontWheel || isRearWheel) {
+            RcTireItem.TireType activeTire = isFrontWheel ? animatable.getFrontTireType() : animatable.getRearTireType();
+            if (activeTire != null && RcTireModel.hasTireGeoModel(activeTire)) {
+                boolean isLeft = "wheel_fl".equals(lowerName) || "wheel_rl".equals(lowerName);
+                recordWheelReplacement(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, isLeft, activeTire);
+                return;
+            }
+        }
+
         // BASEパス: ガラスボーンは半透明レイヤー側で描くため、ここではキューブ描画のみスキップして子ボーンへ進む
         if (isGlass) {
             renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, packedLight, 0, 0);
@@ -165,6 +227,56 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             packedLight = LightTexture.FULL_BRIGHT;
         }
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, effectiveColour);
+    }
+
+    /**
+     * デフォルトホイールキューブ描画をスキップし、ボーンの変換行列と元タイヤ外径・幅を後段差し替えキューへ記録
+     */
+    private void recordWheelReplacement(PoseStack poseStack, RcCarEntity animatable, GeoBone bone,
+                                        RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
+                                        boolean isReRender, float partialTick, int packedLight, int packedOverlay,
+                                        int childColour, boolean isLeft, RcTireItem.TireType tireType) {
+        poseStack.pushPose();
+        RenderUtil.prepMatrixForBone(poseStack, bone);
+
+        if (!bone.isHidden()) {
+            float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
+            float minY = Float.POSITIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+            float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+            boolean hasVerts = false;
+
+            for (GeoCube cube : bone.getCubes()) {
+                for (GeoQuad quad : cube.quads()) {
+                    if (quad == null) continue;
+                    for (GeoVertex v : quad.vertices()) {
+                        Vector3f p = v.position();
+                        if (p.x < minX) minX = p.x;
+                        if (p.x > maxX) maxX = p.x;
+                        if (p.y < minY) minY = p.y;
+                        if (p.y > maxY) maxY = p.y;
+                        if (p.z < minZ) minZ = p.z;
+                        if (p.z > maxZ) maxZ = p.z;
+                        hasVerts = true;
+                    }
+                }
+            }
+
+            float cx = hasVerts ? (minX + maxX) * 0.5F : 0.0F;
+            float cy = hasVerts ? (minY + maxY) * 0.5F : 0.0F;
+            float cz = hasVerts ? (minZ + maxZ) * 0.5F : 0.0F;
+            float wx = hasVerts ? Math.max(0.08F, maxX - minX) : 0.25F;
+            float dyz = hasVerts ? Math.max(0.12F, Math.max(maxY - minY, maxZ - minZ)) : 0.45F;
+
+            this.pendingWheelReplacements.add(new WheelReplacement(
+                    new Matrix4f(poseStack.last().pose()),
+                    cx, cy, cz, wx, dyz, isLeft, tireType
+            ));
+        }
+
+        if (!bone.isHidingChildren()) {
+            renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, childColour);
+        }
+        poseStack.popPose();
     }
 
     /**
