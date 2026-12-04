@@ -2116,3 +2116,31 @@ c-1.mp4（ドリフト・ジャンプ・戦車射撃シーン）を docs/videos/
 ### 2. バックアップとビルド成果物
 - バックアップフォルダ: `backup/20261124_200920/rcverse-1.21.1-1.0.55.jar`
 - ビルド成果物: `build/libs/rcverse-1.21.1-1.0.56.jar`
+
+
+---
+
+## v1.2.0 大型アップデート開発まとめ（2026-12-05 / ブランチ: `feature/hexapod-tank`）
+
+### 完了・実機確認済み（`VERIFIED`）
+1. **多脚ロボット（`RcHexapodEntity`）の基本運動・物理エンジン**
+   - 実ストローク連動の6脚IK歩行・左右差動旋回・地形適応・`.geo.json` 自動部位コライダー抽出・平地専用前方ジャンプ（しゃがみ溜め＋着地吸収）。
+2. **Tier別 3Dバッテリー＆3Dモーター（GeckoLib 3Dアイテム対応）**
+   - `battery_tier_1..4.geo.json` / `motor_tier_1..4.geo.json` と対応テクスチャを自動認識（GUIは従来の2Dドット絵を維持、3D表示時は縮小スケーリング、未配置Tierは2Dへ安全フォールバック）。
+3. **完全インワールド3D分解整備（多脚ロボット＆RCカー共通基盤）**
+   - `RcPitStationBlock` / `RcPitStationBlockEntity` / `RcPitStationBlockEntityRenderer` / `HexapodPitWorldHudOverlay`
+   - 作業台天板上でGUIを開かずに外装ボディ（`exterior` / RCカー外装・ガラス・ライト系）が上へリフト＆フェードアウト。
+   - クロスヘア視線レイキャストによる3Dスロットハイライト＆ミニHUD表示、手持ちパーツ右クリック交換／素手取り外し、スニーク右クリック（または枠外素手クリック）で確定＆外した元パーツ返却。
+   - **エスクロー方式ロールバック**：整備中に7ブロック以上離れる（またはブロック破壊・ログアウト等）と自動で整備開始前へロールバック＋差し込みパーツ返却＋外装閉鎖（増殖・消失ゼロ）。
+   - RCカーも回収時／召喚時に `InstalledBattery` / `InstalledMotor` をアイテムNBTへ完全引き継ぎ。
+4. **RCカー 4輪3Dタイヤ自動差し替え＆静止ブレーキキャリパー演出**
+   - `RcTireItem` / `RcTireModel` / `RcTireItemRenderer` / `RcCarGeoRenderer`
+   - `rc_tire_{drift,grip,offroad,spike}.geo.json`（タイヤ1本分のモデル）を4輪すべてへ自動配置・車種別外径フィット（`pivotY * 2.25F`）・フェンダーツライチオフセット・左右自動表裏反転・真円回転＆ステアリング連動。
+   - `brake_pad` ボーンのみ走行回転を除いた静止行列（ステアリング＆サスペンション追従）で分離描画し、回転するスポークの奥で赤いキャリパーがピタッと静止。
+5. **RC作業台カタログ＆クラフトレシピ全28種追加**
+   - 未作成だった21種のクラフトレシピJSONを新規作成し、既存7種（タイヤ5種・ピット作業台・デカール台）と合わせて全28種を `RcWorkbenchScreen` の3カテゴリへ登録。
+
+### 次回リリース（`v1.2.0`）に向けた残タスク
+- ユーザー側で制作中の **本番用多脚戦車モデル（`rc_hexapod.geo.json` / `rc_hexapod.png`）** の差し替え＆最終実機テスト。
+- 最終確認後、`backup/YYYYMMDD_HHmmss/` への旧本番JARバックアップ → `gradle.properties` の `mod_version=1.2.0` 更新 → 正式本番JAR（`rcverse-1.21.1-1.2.0.jar`）の書き出し。
+- 将来フェーズ：多脚ロボットの武装ギミック（`weapon_top` スロット）の換装・発射実装、他車種へのインワールド整備展開。
