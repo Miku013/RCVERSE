@@ -192,7 +192,7 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(DATA_DEBUG_MODE, true); // 初期状態はデバッグ表示ON（開発確認用）
+        builder.define(DATA_DEBUG_MODE, false); // 本番リリース標準: デバッグ表示OFF（必要時にトグル切替可能）
         builder.define(DATA_IK_TEST_MODE, false);
         builder.define(DATA_TERRAIN_ADAPT_MODE, false);
         builder.define(DATA_TEST_STEP, 0);

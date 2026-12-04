@@ -236,6 +236,11 @@ public class HexapodModelBoundsLoader {
                 float sy = size.get(1).getAsFloat();
                 float sz = size.get(2).getAsFloat();
 
+                // 胴体(body)集計時は細いアンテナ状の装飾突起キューブを除外し、装甲本体にジャストフィットさせる
+                if (!isWeapon && sx <= 2.5f && sz <= 2.5f && sy >= 4.0f) {
+                    continue;
+                }
+
                 // キューブ個別の回転行列 (存在する場合)
                 Matrix4f cubeMat = new Matrix4f(boneMat);
                 if (cube.has("rotation")) {
