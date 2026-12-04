@@ -6,6 +6,7 @@ import com.microdrone.mod.entity.RcBoatEntity;
 import com.microdrone.mod.entity.RcPlaneEntity;
 import com.microdrone.mod.entity.RcSubmarineEntity;
 import com.microdrone.mod.entity.RcTankEntity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -13,6 +14,16 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ServerPayloadHandler {
+
+    /**
+     * サーバー側ブロック操作パケットの共通検証（チャンクロード確認＋プレイヤー距離制限）
+     */
+    private static boolean isBlockInteractable(ServerPlayer player, BlockPos pos, double maxDistSqr) {
+        if (pos == null || !player.level().isLoaded(pos)) {
+            return false;
+        }
+        return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= maxDistSqr;
+    }
 
     public static void handleDroneControl(DroneControlPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
@@ -125,16 +136,6 @@ public class ServerPayloadHandler {
                             hexapod.inputJump = payload.vertical() > 0.5f;
                         }
                     }
-                } else if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity hexapod) {
-                    if (hexapod.isPilotedBy(player)) {
-                        if (payload.stop()) {
-                            hexapod.stopPiloting(player);
-                        } else {
-                            hexapod.inputForward = payload.forward();
-                            hexapod.inputSteer = payload.strafe();
-                            hexapod.inputJump = payload.vertical() > 0.5f;
-                        }
-                    }
                 }
 
                 // 撮影用ブロードキャスト同時操作（Cinematic Multi-Vehicle Control）
@@ -161,6 +162,10 @@ public class ServerPayloadHandler {
             if (context.player() instanceof ServerPlayer player) {
                 Entity entity = player.level().getEntity(payload.carEntityId());
                 if (entity instanceof RcCarEntity car) {
+                    // マルチプレイ保護: 操縦者本人、または非操縦時の近距離（16ブロック以内）のみチューニング許可
+                    boolean canTune = car.isPilotedBy(player) || (!car.isPiloted() && player.distanceToSqr(car) <= 256.0);
+                    if (!canTune) return;
+
                     car.setCustomWeight(payload.weightKg());
                     car.setDrivingMode(payload.realMode());
                     car.setCounterMaxAngle(payload.counterMaxAngleDeg());
@@ -173,6 +178,7 @@ public class ServerPayloadHandler {
     public static void handleRoadConfig(RoadConfigPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
+                if (!isBlockInteractable(player, payload.startPos(), 256.0)) return;
                 if (player.level().getBlockEntity(payload.startPos()) instanceof com.microdrone.mod.block.road.RoadStartBlockEntity startBe) {
                     var data = startBe.getSplineData();
                     data.setRoadMode(com.microdrone.mod.block.road.RoadSplineData.RoadMode.fromId(payload.roadMode()));
@@ -222,6 +228,7 @@ public class ServerPayloadHandler {
     public static void handleUpdateDecals(UpdateDecalsPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
+                if (!isBlockInteractable(player, payload.tablePos(), 100.0)) return;
                 var be = player.level().getBlockEntity(payload.tablePos());
                 if (be instanceof com.microdrone.mod.block.entity.DecalTableBlockEntity table) {
                     if (!table.getStoredCar().isEmpty()) {
@@ -290,6 +297,7 @@ public class ServerPayloadHandler {
     public static void handleCancelDecal(CancelDecalPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
+                if (!isBlockInteractable(player, payload.tablePos(), 100.0)) return;
                 var be = player.level().getBlockEntity(payload.tablePos());
                 if (be instanceof com.microdrone.mod.block.entity.DecalTableBlockEntity table) {
                     if (payload.returnToPlayer() && !table.getStoredCar().isEmpty()) {
@@ -310,6 +318,7 @@ public class ServerPayloadHandler {
     public static void handleUpdatePitTires(UpdatePitTiresPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
+                if (!isBlockInteractable(player, payload.stationPos(), 100.0)) return;
                 var be = player.level().getBlockEntity(payload.stationPos());
                 if (be instanceof com.microdrone.mod.block.entity.RcPitStationBlockEntity station) {
                     ItemStack vehicleStack = station.getStoredVehicle();
@@ -350,6 +359,7 @@ public class ServerPayloadHandler {
     public static void handleCourseRecorder(CourseRecorderPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
+                if (!isBlockInteractable(player, payload.pos(), 100.0)) return;
                 var be = player.level().getBlockEntity(payload.pos());
                 if (be instanceof com.microdrone.mod.block.road.CourseRecorderBlockEntity recorder) {
                     recorder.setCourseName(payload.courseName());
@@ -374,10 +384,8 @@ public class ServerPayloadHandler {
     public static void handleUpdateHexapodPitParts(UpdateHexapodPitPartsPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
+            if (!isBlockInteractable(player, payload.blockPos(), 64.0)) return;
             var level = player.level();
-            if (player.distanceToSqr(payload.blockPos().getX() + 0.5, payload.blockPos().getY() + 0.5, payload.blockPos().getZ() + 0.5) > 64.0) {
-                return;
-            }
             var be = level.getBlockEntity(payload.blockPos());
             if (!(be instanceof com.microdrone.mod.block.entity.RcPitStationBlockEntity station)) return;
 
