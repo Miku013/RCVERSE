@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
 
-    private record WheelReplacement(Matrix4f poseMatrix, float targetWidth, float targetDiameter,
+    private record WheelReplacement(Matrix4f poseMatrix, Matrix4f staticPoseMatrix, float targetWidth, float targetDiameter,
             boolean outwardIsPosX, float initialRotZ, RcTireItem.TireType tireType) {
     }
 
@@ -157,6 +157,7 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             float sxy = wr.targetDiameter() / Math.max(0.05F, modelBounds.diameterXY());
             float sz = wr.targetWidth() / Math.max(0.05F, modelBounds.widthZ());
 
+            // 1. 回転部(tire / rim): 走行回転を含む行列で描画
             PoseStack wheelPose = new PoseStack();
             wheelPose.last().pose().set(wr.poseMatrix());
             wheelPose.last().normal().set(wr.poseMatrix()).invert().transpose();
@@ -167,15 +168,30 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             }
             // 元モデルのホイール同様、ピボット(車軸根元)から外側へタイヤ幅の約半分せり出してツライチ配置
             float outwardSign = wr.outwardIsPosX() ? 1.0F : -1.0F;
-            wheelPose.translate(outwardSign * wr.targetWidth() * 0.45F, 0.0F, 0.0F);
+            float outwardOffset = outwardSign * wr.targetWidth() * 0.45F;
+            float rotYDeg = wr.outwardIsPosX() ? -90.0F : 90.0F;
+
+            wheelPose.translate(outwardOffset, 0.0F, 0.0F);
             // スポーク表側が車体の外側・ブレーキパッドが車体の内側を向くようにY軸±90度回転
-            wheelPose.mulPose(Axis.YP.rotationDegrees(wr.outwardIsPosX() ? -90.0F : 90.0F));
+            wheelPose.mulPose(Axis.YP.rotationDegrees(rotYDeg));
             wheelPose.scale(sxy, sxy, sz);
             // 円の回転中心(X, Y)はモデルの原点(0, 0)をそのまま維持してブレのない真円回転にし、車軸方向(Z)の厚み中心のみ合わせる
             wheelPose.translate(0.0F, 0.0F, -modelBounds.centerZ());
 
             tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight,
-                    OverlayTexture.NO_OVERLAY);
+                    OverlayTexture.NO_OVERLAY, RcTireItemRenderer.WheelRenderPart.ROTATING_ONLY);
+
+            // 2. 静止部(brake_pad): 走行回転のみを除いた行列(ステアリング＆サスペンション追従)で描画
+            PoseStack brakePose = new PoseStack();
+            brakePose.last().pose().set(wr.staticPoseMatrix());
+            brakePose.last().normal().set(wr.staticPoseMatrix()).invert().transpose();
+            brakePose.translate(outwardOffset, 0.0F, 0.0F);
+            brakePose.mulPose(Axis.YP.rotationDegrees(rotYDeg));
+            brakePose.scale(sxy, sxy, sz);
+            brakePose.translate(0.0F, 0.0F, -modelBounds.centerZ());
+
+            tireRenderer.renderAttachedWheel(tireStack, brakePose, bufferSource, packedLight,
+                    OverlayTexture.NO_OVERLAY, RcTireItemRenderer.WheelRenderPart.BRAKE_ONLY);
         }
     }
 
@@ -297,10 +313,20 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
             boolean isReRender, float partialTick, int packedLight, int packedOverlay,
             int childColour, RcTireItem.TireType tireType) {
+        // ブレーキキャリパー(brake_pad)用の静止行列: wheel_* の走行回転を含まず、ステアリング＆サスペンションのみ反映
+        Matrix4f staticMat = null;
+        if (!bone.isHidden()) {
+            poseStack.pushPose();
+            RenderUtil.translateMatrixToBone(poseStack, bone);
+            RenderUtil.translateToPivotPoint(poseStack, bone);
+            staticMat = new Matrix4f(poseStack.last().pose());
+            poseStack.popPose();
+        }
+
         poseStack.pushPose();
         RenderUtil.prepMatrixForBone(poseStack, bone);
 
-        if (!bone.isHidden()) {
+        if (!bone.isHidden() && staticMat != null) {
             // 離れたキューブによる外接ボックス異常膨張を完全回避するため、車軸高さ(pivotY)を外径基準にする
             // (未回転AABB補正込みでデフォルトタイヤと同一外径になる係数 2.48F、大型自作モデル対応のため上限2.50F)
             float pivotYBlocks = Math.abs(bone.getPivotY()) / 16.0F;
@@ -315,6 +341,7 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             RenderUtil.translateToPivotPoint(poseStack, bone);
             this.pendingWheelReplacements.add(new WheelReplacement(
                     new Matrix4f(poseStack.last().pose()),
+                    staticMat,
                     targetWidth, targetDiameter, outwardIsPosX, initialRotZ, tireType));
             poseStack.popPose();
         }
