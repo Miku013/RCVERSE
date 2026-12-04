@@ -48,12 +48,13 @@
       <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 20px;">
         <div>
           <span style="display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; background: rgba(56, 189, 248, 0.15); color: var(--accent-cyan); border: 1px solid rgba(56, 189, 248, 0.3); margin-bottom: 8px;">
-            LATEST STABLE RELEASE
+            LATEST STABLE RELEASE · 2026-12-05
           </span>
-          <h2 style="font-size: 1.8rem; font-weight: 800; color: #fff; margin: 0;">RCVERSE v1.0.27</h2>
+          <h2 style="font-size: 1.8rem; font-weight: 800; color: #fff; margin: 0;">RCVERSE v1.2.0</h2>
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
           <a href="index.html#download" class="btn btn-primary" style="padding: 10px 20px; font-size: 0.9rem;">⬇ 最新版をダウンロード</a>
+          <a href="bones.html" class="btn btn-secondary" style="padding: 10px 20px; font-size: 0.9rem;">🦴 ボーン構造ガイド</a>
           <a href="https://github.com/Miku013/RCVERSE" target="_blank" class="btn btn-secondary" style="padding: 10px 20px; font-size: 0.9rem;">GitHub リポジトリ</a>
         </div>
       </div>
@@ -66,18 +67,18 @@
         </div>
         <div class="status-stat-box">
           <span class="stat-label">実装済みマシン</span>
-          <span class="stat-value">6 系統</span>
-          <span class="stat-sub">車・ドローン・戦車・飛行機・船・潜水艦</span>
+          <span class="stat-value">8 系統</span>
+          <span class="stat-sub">車・ドローン・戦車・飛行機・船・潜水艦・自転車・多脚ロボ</span>
         </div>
         <div class="status-stat-box">
-          <span class="stat-label">マルチプレイ同期</span>
-          <span class="stat-value" style="color: #4ade80;">安定稼働</span>
-          <span class="stat-sub">LAN / サーバー完全対応 (干渉防止済)</span>
+          <span class="stat-label">3D分解整備ピット</span>
+          <span class="stat-value" style="color: #4ade80;">v1.2.0 実装済</span>
+          <span class="stat-sub">RCカー・多脚ロボ対応（7B離脱ロールバック付）</span>
         </div>
         <div class="status-stat-box">
-          <span class="stat-label">多言語ローカライズ</span>
-          <span class="stat-value" style="color: #4ade80;">100% 完了</span>
-          <span class="stat-sub">日本語 / 英語 完全両立対応</span>
+          <span class="stat-label">現在の開発フォーカス</span>
+          <span class="stat-value" style="color: #fde047;">v1.3.0 開発中</span>
+          <span class="stat-sub">多脚武装ギミック・他車種3D整備展開</span>
         </div>
       </div>
 
@@ -85,45 +86,78 @@
       <div class="progress-list">
         <div>
           <div class="progress-item-header">
-            <span>🏎 陸海空マシン・物理挙動システム</span>
+            <span>🕷️ 多脚ロボット（RC Hexapod）6脚IK歩行・ジャンプ・部位別判定</span>
+            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (v1.2.0 完成)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
+        </div>
+        <div>
+          <div class="progress-item-header">
+            <span>🔧 完全インワールド3D分解整備 ＆ 4輪3Dタイヤ／静止ブレーキキャリパー</span>
+            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (v1.2.0 完成)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
+        </div>
+        <div>
+          <div class="progress-item-header">
+            <span>🏎 陸海空マシン・物理挙動システム ＆ スプライン4種路面コース</span>
             <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (完成)</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
         </div>
         <div>
           <div class="progress-item-header">
-            <span>🌐 マルチプレイ操作・エンティティ同期</span>
-            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (安定)</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
-        </div>
-        <div>
-          <div class="progress-item-header">
-            <span>🎨 3Dデカール工房 & 自作モデル連携</span>
-            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (金床ID認識対応)</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
-        </div>
-        <div>
-          <div class="progress-item-header">
-            <span>🏁 スプライン道路・4種路面バリエーション・電光掲示板</span>
+            <span>🎨 3Dデカール工房（全RC車種メッシュ投影）＆ 自作モデル連携</span>
             <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (完成)</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
         </div>
         <div>
           <div class="progress-item-header">
-            <span>🛞 コース対応タイヤチューニング & 物理演算</span>
-            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (完成)</span>
+            <span>🌐 マルチプレイ補間同期・操作干渉防止 ＆ 日英ローカライズ</span>
+            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (安定稼働)</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
         </div>
         <div>
           <div class="progress-item-header">
-            <span>🌏 日英完全ローカライズ (GUI・HUD・チャット)</span>
-            <span style="color: var(--accent-cyan); font-family: var(--font-mono);">100% (完了)</span>
+            <span>🔫 多脚ロボット 武装ギミック（weapon_top 換装＆発射システム）</span>
+            <span style="color: #fde047; font-family: var(--font-mono);">35% (開発中 / v1.3.0予定)</span>
           </div>
-          <div class="progress-track"><div class="progress-fill" style="width: 100%;"></div></div>
+          <div class="progress-track"><div class="progress-fill" style="width: 35%; background: linear-gradient(90deg, #f59e0b, #fde047);"></div></div>
+        </div>
+        <div>
+          <div class="progress-item-header">
+            <span>🚗 他車種（戦車・飛行機・ドローン等）へのインワールド3D整備展開</span>
+            <span style="color: #c084fc; font-family: var(--font-mono);">15% (設計・検証中)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width: 15%; background: linear-gradient(90deg, #a855f7, #c084fc);"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1.5 最新リリース v1.2.0 実機ビジュアル＆開発ショーケース -->
+    <div style="margin-bottom: 60px;">
+      <div class="section-header" style="text-align: left; margin-bottom: 20px;">
+        <span class="section-tag">LATEST SHOWCASE · v1.2.0</span>
+        <h2 class="section-title">最新実装ビジュアル（v1.2.0 リリース済）</h2>
+        <p class="section-desc">v1.2.0 で正式実装された多脚ロボット・完全インワールド3D分解整備・4輪3Dタイヤ交換の実機画面です。</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
+        <div class="roadmap-card" style="padding: 16px;">
+          <img src="images/v120/pit_rc_car.jpg" alt="RCカー 完全インワールド3D分解整備" style="width: 100%; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); margin-bottom: 10px;">
+          <div style="font-weight: 700; color: #fff; font-size: 0.96rem; margin-bottom: 4px;">🏎️ RCカー 3D分解整備＆4輪タイヤ交換</div>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">外装が上へフェードアウトし、4輪タイヤ・バッテリー・モーターを直接右クリックで換装。赤いブレーキキャリパーも静止描画されます。</p>
+        </div>
+        <div class="roadmap-card" style="padding: 16px;">
+          <img src="images/v120/pit_hexapod.jpg" alt="多脚ロボット 完全インワールド3D分解整備" style="width: 100%; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); margin-bottom: 10px;">
+          <div style="font-weight: 700; color: #fff; font-size: 0.96rem; margin-bottom: 4px;">🕷️ 多脚ロボット（Hexapod）3D整備ピット</div>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">外装展開中に照準スロットをハイライト。7ブロック離脱時は安全ロールバックでパーツの紛失・複製を完全防止します。</p>
+        </div>
+        <div class="roadmap-card" style="padding: 16px;">
+          <img src="images/gifs/inworld_pit_maintenance.gif" alt="インワールド3D分解整備 動作デモGIF" style="width: 100%; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); margin-bottom: 10px;">
+          <div style="font-weight: 700; color: #fff; font-size: 0.96rem; margin-bottom: 4px;">🎬 ノンGUI・インワールド換装デモ</div>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">パーツを手に持って右クリックするだけでTier 1〜4の3Dバッテリー／モーターをリアルタイム換装できます。</p>
         </div>
       </div>
     </div>
@@ -146,43 +180,35 @@
           <ul class="roadmap-list">
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>4種の路面バリエーション＆タブ設定GUI</strong>: 道路マーカーGUIからアスファルト、ダート、アイス、水たまりの4路面を選択可能に。各路面ごとの摩擦・グリップ・エフェクト変化を実装 (v1.0.27)</span>
+              <span><strong>多脚ロボット（RC Hexapod）実装</strong>: 6脚IK実ストローク歩行・左右差動旋回・地形適応・平地専用前方ジャンプ・167キューブ本番モデルを実装 (v1.2.0)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>5大タイヤパーツ換装システム (Tire Customization)</strong>: ノーマル、ドリフト、グリップ、オフロード、スパイクの各タイヤを実装。手に持って右クリックで即座に換装でき、路面に合わせた最高の走破性を発揮 (v1.0.27)</span>
+              <span><strong>完全インワールド3D分解整備ピット</strong>: 外装上昇フェードアウト＋照準ハイライト＋直接右クリック換装＆7ブロック離脱エスクローロールバックを多脚ロボ＆RCカーへ実装 (v1.2.0)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>氷上物理演算オーバーホール (Extreme Ice Drift)</strong>: 摩擦0.995・横滑り追従0.02の極限低摩擦スライド挙動を実装。スパイクタイヤで氷上グリップを確保 (v1.0.27)</span>
+              <span><strong>4輪3Dタイヤ自動差し替え＆静止ブレーキキャリパー</strong>: 4種の3Dタイヤ自動フィット＆真円回転、さらに回転スポーク奥で静止する赤いブレーキキャリパーとTier別3Dパーツ＆28種レシピを実装 (v1.2.0)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>全機体マルチプレイ補間同期 (Snapshot Interpolation)</strong>: 100ms補間バッファと推測航法により、他プレイヤーや観戦カメラから見てもカクつきゼロの完全滑らかな走行・飛行・スタント同期を実現 (v1.0.11)</span>
+              <span><strong>デフォルトRCカー刷新＆展示ラック修正</strong>: 256×256高解像度デフォルト車体・<code>chassis2</code>着地バウンス連動・ショウケース個体同期を実装 (v1.1.2)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>自作モデルID金床連携</strong>: 金床で名付けたIDでデカール作業台の3Dモデルが即座に同期・保存される仕組み (v1.0.9)</span>
+              <span><strong>全RC車種デカール表面投影＆ホイールチェンジ台</strong>: 曲面密着メッシュ投影・表裏識別ガイド・[0]リセット・ピット作業台レシピを実装 (v1.1.1)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>全編多言語化オーバーホール</strong>: RC工作台、3Dデカール工房、全HUD、チャット通知の完全日英対応 (v1.0.8)</span>
+              <span><strong>4種の路面バリエーション＆5大タイヤ物理</strong>: アスファルト・ダート・アイス・水たまりの4路面と氷上極低摩擦ドリフト挙動を実装 (v1.0.27)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>道路生成マーカー</strong>: スプライン補間によるアスファルト道路・バンク・ジャンプ台・360°ループの自動敷設システム</span>
+              <span><strong>全機体マルチプレイ補間同期 (Snapshot Interpolation)</strong>: 100ms補間バッファと推測航法によりカクつきゼロの同期を実現 (v1.0.11)</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon">✔</span>
-              <span><strong>マルチプレイ同期の安定化</strong>: 他プレイヤーとのプロポ混線・操作干渉ブロック・ゴースト現象の解消</span>
-            </li>
-            <li class="roadmap-list-item">
-              <span class="check-icon">✔</span>
-              <span><strong>RCカー詳細チューニング</strong>: REAL（可変グリップ・荷重移動）とRACE（標準アシスト）の走行モード切替・車重調整</span>
-            </li>
-            <li class="roadmap-list-item">
-              <span class="check-icon">✔</span>
-              <span><strong>新世代RC工作台</strong>: レシピカタログ選択＆クラフトスロットへのゴースト素材プレビュー機能</span>
+              <span><strong>自作モデルID金床連携＆全編日英ローカライズ</strong>: 金床リネームでの3Dモデル同期および全GUI・HUD・チャットの日英完全対応 (v1.0.8〜v1.0.9)</span>
             </li>
           </ul>
         </div>
@@ -190,21 +216,25 @@
         <!-- 開発中 / 調整中 -->
         <div class="roadmap-card">
           <div class="roadmap-header">
-            <span class="roadmap-title">🛠 開発・調整中</span>
+            <span class="roadmap-title">🛠 開発・調整中 (Next: v1.3.0)</span>
             <span class="badge-status badge-wip">In Progress</span>
           </div>
           <ul class="roadmap-list">
             <li class="roadmap-list-item">
               <span class="check-icon" style="color: #fde047;">⚙</span>
-              <span><strong>コース設営用ギミックの拡充</strong>: ゴールゲートやチェックポイントの信号連携・サウンドエフェクトのさらなる強化</span>
+              <span><strong>多脚ロボット 上部武装ギミック（<code>weapon_top</code>）</strong>: ピット作業台での武装モジュール換装および射撃・照準連動ギミックの実装</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon" style="color: #fde047;">⚙</span>
-              <span><strong>走行・動作サウンドの微調整</strong>: モーター高回転時のピッチ調整、タイヤスキール音や水面走行音のリアリティ向上</span>
+              <span><strong>他車種へのインワールド3D分解整備展開</strong>: 戦車・飛行機・ドローン等への外装展開＆内部バッテリー／モーター直換装の水平展開</span>
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon" style="color: #fde047;">⚙</span>
-              <span><strong>各種操作ガイド・チュートリアル整備</strong>: 初心者プレイヤー向け解説ドキュメントおよび動画リソースの拡充</span>
+              <span><strong>走行・動作サウンドの強化</strong>: スロットル連動モーター高回転ピッチ、タイヤスキール音、多脚サーボ駆動音・水面走行音のリアリティ向上</span>
+            </li>
+            <li class="roadmap-list-item">
+              <span class="check-icon" style="color: #fde047;">⚙</span>
+              <span><strong>飛行機滑空＆戦車リコイル調整</strong>: RC飛行機の空力揚力バランス調整と、RC戦車の砲塔リコイル演出のさらなるブラッシュアップ</span>
             </li>
           </ul>
         </div>
@@ -222,7 +252,11 @@
             </li>
             <li class="roadmap-list-item">
               <span class="check-icon" style="color: #94a3b8;">✦</span>
-              <span><strong>大会・イベント用スコアボード拡張</strong>: 複数台の同時ラップタイム計測・順位自動ソートシステムの拡張</span>
+              <span><strong>スタートカウントダウンランプ＆大会スコアボード</strong>: 複数台同時レース向けのスタートシグナルと順位自動ソート拡張</span>
+            </li>
+            <li class="roadmap-list-item">
+              <span class="check-icon" style="color: #94a3b8;">✦</span>
+              <span><strong>RCボート・潜水艦ギミック拡充</strong>: 水上・水中専用アクションや搭載装備の追加</span>
             </li>
           </ul>
         </div>
@@ -239,13 +273,65 @@
 
       <div class="timeline-wrap">
 
-        <!-- v1.0.27 -->
+        <!-- v1.2.0 -->
         <div class="timeline-block">
           <div class="timeline-node latest"></div>
           <div class="timeline-card">
             <div class="timeline-card-header">
+              <span class="version-tag">v1.2.0</span>
+              <span class="release-date">最新リリース (Latest · 2026-12-05)</span>
+            </div>
+            <div class="timeline-desc">🕷️ 多脚ロボット（RC Hexapod）・完全インワールド3D分解整備・4輪3Dタイヤ＆静止ブレーキキャリパー</div>
+            <ul class="timeline-details">
+              <li><strong>多脚ロボット（RC Hexapod）正式実装</strong>: 167キューブ本番モデル＆256×256テクスチャ、6脚IK実ストローク歩行・左右差動旋回・地形適応・平地専用前方ジャンプ（しゃがみ溜め＋着地吸収）・部位別自動コライダーを搭載。</li>
+              <li><strong>完全インワールド3D分解整備ピット（多脚ロボ＆RCカー）</strong>: RCピット作業台の上でGUIを開かずに外装ボディが上へフェードアウト。クロスヘア照準＋手持ちパーツ右クリックでバッテリー・モーター・タイヤを直接換装でき、7ブロック離脱時の安全エスクローロールバックも搭載。</li>
+              <li><strong>4輪3Dタイヤ自動差し替え＆静止ブレーキキャリパー</strong>: ドリフト／グリップ／オフロード／スパイクの4種3Dタイヤが全車種へ自動フィット＆真円回転し、赤いブレーキキャリパーがスポークの奥で静止追従するリアル演出を実装。</li>
+              <li><strong>Tier別3Dバッテリー＆モーター＋RC作業台28種レシピ追加</strong>: Tier 1〜4の専用3DパーツモデルをNBT完全永続化で実装し、タイヤ・道路マーカー・サーキット装飾を含む全28種のクラフトレシピをRC作業台へ完備。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- v1.1.2 -->
+        <div class="timeline-block">
+          <div class="timeline-node"></div>
+          <div class="timeline-card">
+            <div class="timeline-card-header">
+              <span class="version-tag">v1.1.2</span>
+              <span class="release-date">Default Car Revamp · 2026-11-26</span>
+            </div>
+            <div class="timeline-desc">🏎️ デフォルトRCカー3Dモデル刷新・シャーシ底板バウンス連動・展示ラック修正</div>
+            <ul class="timeline-details">
+              <li>スタンダードRCカーの外装モデルを256×256高解像度テクスチャ＆精密ピボットへ完全刷新。</li>
+              <li>シャーシ底板（<code>chassis2</code>）のサスペンション着地バウンス連動を実装。</li>
+              <li>モデルラック＆ショウケースで全スロットが86モデル固定になっていた不具合を修正し、金床名・塗装色・デカールの正確な個体同期を実装。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- v1.1.1 -->
+        <div class="timeline-block">
+          <div class="timeline-node"></div>
+          <div class="timeline-card">
+            <div class="timeline-card-header">
+              <span class="version-tag">v1.1.1</span>
+              <span class="release-date">Decal &amp; Pit Update · 2026-11-25</span>
+            </div>
+            <div class="timeline-desc">🎨 全RC車種デカール表面投影・表裏識別ガイド・RCピット作業台追加</div>
+            <ul class="timeline-details">
+              <li>RCカー・飛行機・ボート・潜水艦・戦車・ドローンの全RC車種で車体表面メッシュ投影（曲面密着）に対応（※自転車村人を除く）。</li>
+              <li>デカール表裏識別フレーム・3D法線矢印・各スライダー[0]リセット・投影深度カリング・F4診断ログを実装。</li>
+              <li>ホイールチェンジ台（RCピット作業台）および5大タイヤのサバイバルクラフトレシピを追加。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- v1.0.27 -->
+        <div class="timeline-block">
+          <div class="timeline-node"></div>
+          <div class="timeline-card">
+            <div class="timeline-card-header">
               <span class="version-tag">v1.0.27</span>
-              <span class="release-date">最新リリース (Latest)</span>
+              <span class="release-date">Track Surfaces &amp; Tires</span>
             </div>
             <div class="timeline-desc">🛣️ 4種の路面バリエーション・5大タイヤチューニング・氷上ドリフト物理刷新</div>
             <ul class="timeline-details">

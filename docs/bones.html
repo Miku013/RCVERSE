@@ -203,7 +203,7 @@
       <a href="#rc-plane" class="bone-nav-pill">✈️ RC飛行機</a>
       <a href="#rc-boat" class="bone-nav-pill">🚤 RCボート</a>
       <a href="#rc-submarine" class="bone-nav-pill">🌊 RC潜水艦</a>
-      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ 多脚ロボット (開発中)</a>
+      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ 多脚ロボット (v1.2.0)</a>
       <a href="#pack-mcmeta" class="bone-nav-pill">📦 pack.mcmeta 例</a>
     </div>
 
@@ -239,7 +239,8 @@
         </tbody>
       </table>
       <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 12px;">
-        ※ 任意ボーン：<code>chassis2</code>（底板・着地バウンス連動） / 自転車・バイク用：<code>fork_and_handle</code>（または <code>handle</code>）, <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code>
+        ※ 任意ボーン：<code>chassis2</code>（底板・着地バウンス連動） / 自転車・バイク用：<code>fork_and_handle</code>（または <code>handle</code>）, <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code><br>
+        ※ v1.2.0 対応：<code>wheel_fl</code>〜<code>wheel_rr</code> はピット作業台で装着した3Dタイヤモデル（<code>brake_pad</code> 静止キャリパー付き）へ自動フィット差し替えされます。ピット整備時は <code>body</code> / <code>Glass</code> / <code>light</code> 等の外装が上へフェードアウトします。
       </p>
     </section>
 
@@ -339,11 +340,15 @@
     <section id="rc-hexapod" class="bone-card">
       <div class="bone-card-header">
         <h2 class="bone-card-title">🕷️ 7. 多脚ロボット（Hexapod）</h2>
-        <span class="bone-badge bone-badge-preview">開発中 / PREVIEW</span>
+        <span class="bone-badge">v1.2.0 実装済</span>
       </div>
       <div class="tree-box">
 <pre><span class="tree-key">root</span>
-└── <span class="tree-key">body</span>                 <span class="tree-comment"># 胴体本体（サイズを自動検出して当たり判定を生成）</span>
+└── <span class="tree-key">body</span>                 <span class="tree-comment"># 胴体フレーム（サイズを自動検出して当たり判定を生成）</span>
+    ├── <span class="tree-key">exterior</span>         <span class="tree-comment"># [任意] 外装カバー（ピット整備時に上へ浮上＆フェードアウト）</span>
+    ├── <span class="tree-key">slot_battery</span>     <span class="tree-comment"># [任意] バッテリー搭載スロット（Tier 1〜4 3Dモデル描画）</span>
+    ├── <span class="tree-key">slot_motor</span>       <span class="tree-comment"># [任意] モーター搭載スロット（Tier 1〜4 3Dモデル描画）</span>
+    ├── <span class="tree-key">weapon_top</span>       <span class="tree-comment"># [任意] 上部武装スロット（weapon_* 接頭辞で独立判定を自動認識）</span>
     ├── <span class="tree-key">leg_lf_hip</span>       <span class="tree-comment"># 左前脚 付け根 (Left-Front)</span>
     │   └── <span class="tree-key">leg_lf_upper</span> <span class="tree-comment">#   太もも</span>
     │       └── <span class="tree-key">leg_lf_lower</span> <span class="tree-comment"># すね</span>
@@ -355,7 +360,7 @@
     └── <span class="tree-key">leg_rr_hip</span>       <span class="tree-comment"># 右後脚 (leg_rr_upper → leg_rr_lower → leg_rr_tip)</span></pre>
       </div>
       <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
-        ※ 将来拡張：兵装ボーンは <code>weapon_*</code>（例：<code>weapon_top</code>, <code>weapon_left</code>）として配置すると独立した当たり判定部位として自動認識されます。
+        ※ アンテナ等の細い突起パーツ（例：<code>antenna</code>）は胴体当たり判定の自動計算から除外されます。武装ボーン <code>weapon_*</code>（<code>weapon_top</code> 等）の換装＆発射ギミックは v1.3.0 向けに開発中です。
       </p>
     </section>
 

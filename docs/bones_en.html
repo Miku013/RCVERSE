@@ -203,7 +203,7 @@
       <a href="#rc-plane" class="bone-nav-pill">✈️ RC Plane</a>
       <a href="#rc-boat" class="bone-nav-pill">🚤 RC Boat</a>
       <a href="#rc-submarine" class="bone-nav-pill">🌊 RC Submarine</a>
-      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ Hexapod (Preview)</a>
+      <a href="#rc-hexapod" class="bone-nav-pill">🕷️ Hexapod (v1.2.0)</a>
       <a href="#pack-mcmeta" class="bone-nav-pill">📦 pack.mcmeta</a>
     </div>
 
@@ -239,7 +239,8 @@
         </tbody>
       </table>
       <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 12px;">
-        * Optional: <code>chassis2</code> (underbody bounce) | Bicycle / Bike variant: <code>fork_and_handle</code> (or <code>handle</code>), <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code>
+        * Optional: <code>chassis2</code> (underbody bounce) | Bicycle / Bike variant: <code>fork_and_handle</code> (or <code>handle</code>), <code>wheel_f</code>, <code>wheel_r</code>, <code>crank</code><br>
+        * v1.2.0 Support: <code>wheel_fl</code>–<code>wheel_rr</code> are automatically fitted with equipped 3D tire models (including stationary <code>brake_pad</code> calipers). During in-world Pit maintenance, exterior bones (<code>body</code>, <code>Glass</code>, <code>light</code>) lift and fade out upward.
       </p>
     </section>
 
@@ -339,11 +340,15 @@
     <section id="rc-hexapod" class="bone-card">
       <div class="bone-card-header">
         <h2 class="bone-card-title">🕷️ 7. RC Hexapod</h2>
-        <span class="bone-badge bone-badge-preview">IN DEVELOPMENT / PREVIEW</span>
+        <span class="bone-badge">v1.2.0 RELEASED</span>
       </div>
       <div class="tree-box">
 <pre><span class="tree-key">root</span>
-└── <span class="tree-key">body</span>                 <span class="tree-comment"># Main body (auto-detected for virtual body collider bounds)</span>
+└── <span class="tree-key">body</span>                 <span class="tree-comment"># Main chassis (auto-detected for virtual body collider bounds)</span>
+    ├── <span class="tree-key">exterior</span>         <span class="tree-comment"># [Optional] Outer shell (lifts &amp; fades out during Pit maintenance)</span>
+    ├── <span class="tree-key">slot_battery</span>     <span class="tree-comment"># [Optional] Battery mount slot (renders Tier 1–4 3D battery)</span>
+    ├── <span class="tree-key">slot_motor</span>       <span class="tree-comment"># [Optional] Motor mount slot (renders Tier 1–4 3D motor)</span>
+    ├── <span class="tree-key">weapon_top</span>       <span class="tree-comment"># [Optional] Top weapon slot (weapon_* auto-detected as collider)</span>
     ├── <span class="tree-key">leg_lf_hip</span>       <span class="tree-comment"># Left-Front leg hip</span>
     │   └── <span class="tree-key">leg_lf_upper</span> <span class="tree-comment">#   Upper leg</span>
     │       └── <span class="tree-key">leg_lf_lower</span> <span class="tree-comment"># Lower leg</span>
@@ -355,7 +360,7 @@
     └── <span class="tree-key">leg_rr_hip</span>       <span class="tree-comment"># Right-Rear   (leg_rr_upper → leg_rr_lower → leg_rr_tip)</span></pre>
       </div>
       <p style="color: var(--text-muted); font-size: 0.86rem; margin: 0;">
-        * Future Extension: Any weapon bones named <code>weapon_*</code> (e.g., <code>weapon_top</code>, <code>weapon_left</code>) are automatically detected as independent collider parts.
+        * Thin protrusions (such as <code>antenna</code>) are automatically excluded from body collider bounds. Swappable weapon modules for <code>weapon_*</code> (e.g., <code>weapon_top</code>) are actively in development for v1.3.0.
       </p>
     </section>
 

@@ -57,8 +57,8 @@
         </p>
         <h1 class="hero-title"><span class="title-chunk">マインクラフトの世界を、</span><span class="title-chunk"><span class="title-highlight">本格ラジコン</span>で駆け巡ろう！</span></h1>
         <p class="hero-subtitle">
-          RCカー（ハチロク等）、マイクロドローン、戦車、飛行機、高速ボート、潜水艦まで。<br>
-          プロポを持った直感操縦、FPVカメラ視線、リアルな物理挙動、そして自分好みのカスタムとガレージ展示が楽しめる総合RCホビーMOD。
+          RCカー（ハチロク等）、マイクロドローン、戦車、飛行機、高速ボート、潜水艦、そして多脚ロボット（Hexapod）まで。<br>
+          プロポを持った直感操縦、FPVカメラ視線、インワールド3D分解整備、自分好みのカスタムとガレージ展示が楽しめる総合RCホビーMOD。
         </p>
         <div class="hero-buttons">
           <a href="#download" class="btn btn-primary">⬇ 今すぐダウンロード</a>
@@ -984,12 +984,12 @@
     <div class="roadmap-grid">
       <!-- 開発中 -->
       <div class="roadmap-card dev">
-        <h3 class="card-title" style="color: #facc15;">🟡 開発中 (In Development)</h3>
+        <h3 class="card-title" style="color: #facc15;">🟡 開発中 (In Development · Next: v1.3.0)</h3>
         <ul class="roadmap-list">
-          <li><strong>RC戦車</strong>: 射撃時の砲塔リコイルアニメーション</li>
-          <li><strong>RC飛行機</strong>: 空力揚力滑空（挙動調整中）</li>
-          <li><strong>RCボート & RC潜水艦</strong>: 動作音および銃火器実装</li>
-          <li><strong>サウンドシステム</strong>: スロットル連動エンジン音、スキール音（タイヤ摩擦音）</li>
+          <li><strong>多脚ロボット 武装ギミック（<code>weapon_top</code>）</strong>: 上部武装モジュールの換装および射撃連動</li>
+          <li><strong>インワールド3D分解整備の他車種展開</strong>: 戦車・飛行機・ドローン等への外装展開＆内部整備対応</li>
+          <li><strong>サウンドシステム強化</strong>: スロットル連動モーター高回転音、スキール音、多脚サーボ駆動音</li>
+          <li><strong>RC飛行機・戦車ブラッシュアップ</strong>: 空力揚力滑空チューニング＆砲塔リコイル演出強化</li>
         </ul>
       </div>
 
@@ -997,10 +997,15 @@
       <div class="roadmap-card planned">
         <h3 class="card-title" style="color: #c084fc;">🔵 今後のアップデート予定 (Planned)</h3>
         <ul class="roadmap-list">
-          <li><strong>全車両への動作音</strong>: 各マシンの専用エンジン・モーター・推進音</li>
-          <li><strong>スタートランプ</strong>: レース開始カウントダウンシグナル</li>
+          <li><strong>コースレイアウト共有機能</strong>: スプライン道路コースのプリセット保存・書き出し</li>
+          <li><strong>スタートランプ＆大会スコアボード</strong>: レース開始カウントダウンシグナルと複数台順位自動ソート</li>
+          <li><strong>RCボート &amp; RC潜水艦ギミック</strong>: 水上・水中専用装備と動作音の拡充</li>
         </ul>
       </div>
+    </div>
+
+    <div style="text-align: center; margin-top: 24px;">
+      <a href="dev-status.html" class="btn btn-secondary" style="padding: 10px 24px; font-size: 0.92rem;">📊 開発進捗ダッシュボード＆全履歴を見る →</a>
     </div>
   </section>
 
@@ -1017,7 +1022,7 @@
       <div class="changelog-entry">
         <div class="changelog-header">
           <span class="changelog-version">v1.2.0</span>
-          <span class="status-badge status-available">Upcoming Major Release</span>
+          <span class="status-badge status-available">Latest Release</span>
           <span class="changelog-date">2026-12-05</span>
         </div>
         <ul class="changelog-items">
