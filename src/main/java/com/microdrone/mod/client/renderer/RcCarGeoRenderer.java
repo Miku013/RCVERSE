@@ -251,10 +251,14 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             boolean outwardIsPosX = bone.getPivotX() >= 0.0F;
             float initialRotZ = bone.getInitialSnapshot().getRotZ();
 
+            // prepMatrixForBone末尾の translateAwayFromPivotPoint(-pivot) を相殺し、各輪の車軸ピボット中心へ配置
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
             this.pendingWheelReplacements.add(new WheelReplacement(
                     new Matrix4f(poseStack.last().pose()),
                     targetWidth, targetDiameter, outwardIsPosX, initialRotZ, tireType
             ));
+            poseStack.popPose();
         }
 
         if (!bone.isHidingChildren()) {
