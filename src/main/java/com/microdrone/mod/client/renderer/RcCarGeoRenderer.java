@@ -165,8 +165,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             // スポーク表側が車体の外側・ブレーキパッドが車体の内側を向くようにY軸±90度回転
             wheelPose.mulPose(Axis.YP.rotationDegrees(wr.outwardIsPosX() ? -90.0F : 90.0F));
             wheelPose.scale(sxy, sxy, sz);
-            // タイヤモデルの幾何中心をボーンのピボット原点へ合わせて真円回転させる
-            wheelPose.translate(-modelBounds.centerX(), -modelBounds.centerY(), -modelBounds.centerZ());
+            // 円の回転中心(X, Y)はモデルの原点(0, 0)をそのまま維持してブレのない真円回転にし、車軸方向(Z)の厚み中心のみ合わせる
+            wheelPose.translate(0.0F, 0.0F, -modelBounds.centerZ());
 
             tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight, OverlayTexture.NO_OVERLAY);
         }
