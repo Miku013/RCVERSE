@@ -88,6 +88,7 @@ public class RcSubmarineEntity extends Entity implements GeoEntity, RcControllab
 
     // 操縦者UUID
     private UUID pilotUUID = null;
+    private boolean wasMovingLastTick = false;
     private double startX = Double.NaN, startY = Double.NaN, startZ = Double.NaN;
     private UUID dummyEntityUUID = null;
     private RcPilotDummyEntity dummyEntityRef = null;
@@ -309,9 +310,11 @@ public class RcSubmarineEntity extends Entity implements GeoEntity, RcControllab
             }
             tickSubmarinePhysics();
 
-            // マルチプレイ同期: Snapshot Interpolation用パケットを周囲のプレイヤーへ配信（第1段階）
+            // マルチプレイ同期: 潜航・操縦中は毎Tick、停止直後に1回確定送信、完全静止中は40Tick(2秒)ごとへ間引き
             boolean isMoving = this.isPiloted() || Math.abs(this.currentSpeed) > 0.005f || Math.abs(this.inputSteer) > 0.1f || Math.abs(this.inputVertical) > 0.1f;
-            if (isMoving || (this.tickCount % 4 == 0)) {
+            boolean shouldSendSnapshot = isMoving || this.wasMovingLastTick || (this.tickCount % 40 == 0);
+            this.wasMovingLastTick = isMoving;
+            if (shouldSendSnapshot) {
                 PacketDistributor.sendToPlayersTrackingEntity(this, new com.microdrone.mod.network.RcVehicleSnapshotPayload(
                         this.getId(),
                         this.tickCount,

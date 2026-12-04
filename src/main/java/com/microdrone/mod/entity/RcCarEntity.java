@@ -130,6 +130,7 @@ public class RcCarEntity extends Entity implements GeoEntity, RcControllable, co
 
     // 操縦者UUID
     private UUID pilotUUID = null;
+    private boolean wasMovingLastTick = false;
     private double startX = Double.NaN, startY = Double.NaN, startZ = Double.NaN;
     private UUID dummyEntityUUID = null;
     private RcPilotDummyEntity dummyEntityRef = null;
@@ -808,23 +809,26 @@ public class RcCarEntity extends Entity implements GeoEntity, RcControllable, co
                         this.chunkPosition().x, this.chunkPosition().z);
             }
 
-            // クライアント同期用角度・サスペンション
-            this.entityData.set(DATA_WHEEL_ROTATION, this.wheelRotation);
-            this.entityData.set(DATA_STEER_ANGLE, this.steerAngle);
-            this.entityData.set(DATA_ROLL_ANGLE, this.rollAngle);
-            this.entityData.set(DATA_PITCH_ANGLE, this.pitchAngle);
-            this.entityData.set(DATA_SUSP_FL, this.suspFL);
-            this.entityData.set(DATA_SUSP_FR, this.suspFR);
-            this.entityData.set(DATA_SUSP_RL, this.suspRL);
-            this.entityData.set(DATA_SUSP_RR, this.suspRR);
-            this.entityData.set(DATA_IN_LOOP, this.inLoop);
-            this.entityData.set(DATA_LOOP_PROGRESS, this.loopProgress);
-            this.entityData.set(DATA_CHASSIS_BOUNCE, this.chassisBounce);
-            this.entityData.set(DATA_BRAKING, isBrakingInput());
-
-            // マルチプレイ同期: Snapshot Interpolation用パケットを周囲のプレイヤーへ配信（第1段階）
+            // マルチプレイ同期: 走行・操縦中は毎Tick、停止直後に1回確定送信、完全静止中は40Tick(2秒)ごとへ間引き
             boolean isMoving = this.isPiloted() || (this.carVelocity != null && this.carVelocity.lengthSqr() > 0.0001) || Math.abs(this.currentSpeed) > 0.01f;
-            if (isMoving || (this.tickCount % 4 == 0)) {
+            boolean shouldSync = isMoving || this.wasMovingLastTick || (this.tickCount % 40 == 0);
+            this.wasMovingLastTick = isMoving;
+
+            if (shouldSync) {
+                // クライアント同期用角度・サスペンション（完全静止中の微小誤差による不要同期を抑制）
+                this.entityData.set(DATA_WHEEL_ROTATION, this.wheelRotation);
+                this.entityData.set(DATA_STEER_ANGLE, this.steerAngle);
+                this.entityData.set(DATA_ROLL_ANGLE, this.rollAngle);
+                this.entityData.set(DATA_PITCH_ANGLE, this.pitchAngle);
+                this.entityData.set(DATA_SUSP_FL, this.suspFL);
+                this.entityData.set(DATA_SUSP_FR, this.suspFR);
+                this.entityData.set(DATA_SUSP_RL, this.suspRL);
+                this.entityData.set(DATA_SUSP_RR, this.suspRR);
+                this.entityData.set(DATA_IN_LOOP, this.inLoop);
+                this.entityData.set(DATA_LOOP_PROGRESS, this.loopProgress);
+                this.entityData.set(DATA_CHASSIS_BOUNCE, this.chassisBounce);
+                this.entityData.set(DATA_BRAKING, isBrakingInput());
+
                 PacketDistributor.sendToPlayersTrackingEntity(this, new com.microdrone.mod.network.RcVehicleSnapshotPayload(
                         this.getId(),
                         this.tickCount,

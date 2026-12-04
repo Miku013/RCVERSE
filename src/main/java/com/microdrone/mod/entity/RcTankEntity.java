@@ -110,6 +110,7 @@ public class RcTankEntity extends Entity implements GeoEntity, RcControllable, c
 
     // 操縦者UUID
     private UUID pilotUUID = null;
+    private boolean wasMovingLastTick = false;
     private double startX, startY, startZ;
     private java.util.UUID dummyEntityUUID = null;
     private RcPilotDummyEntity dummyEntityRef = null;
@@ -425,10 +426,12 @@ public class RcTankEntity extends Entity implements GeoEntity, RcControllable, c
         // 【接地ポイント4点方式】地形の凹凸・傾斜に合わせたリアルなピッチ＆ロール傾斜物理
         updateGroundTiltPhysics();
 
-        // マルチプレイ同期: Snapshot Interpolation用パケットを周囲のプレイヤーへ配信（第1段階）
+        // マルチプレイ同期: 走行・操縦中は毎Tick、停止直後に1回確定送信、完全静止中は40Tick(2秒)ごとへ間引き
         if (!this.level().isClientSide) {
             boolean isMoving = this.isPiloted() || Math.abs(this.currentSpeed) > 0.005f || Math.abs(this.inputSteer) > 0.1f;
-            if (isMoving || (this.tickCount % 4 == 0)) {
+            boolean shouldSendSnapshot = isMoving || this.wasMovingLastTick || (this.tickCount % 40 == 0);
+            this.wasMovingLastTick = isMoving;
+            if (shouldSendSnapshot) {
                 PacketDistributor.sendToPlayersTrackingEntity(this, new com.microdrone.mod.network.RcVehicleSnapshotPayload(
                         this.getId(),
                         this.tickCount,
