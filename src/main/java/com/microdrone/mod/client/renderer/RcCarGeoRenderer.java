@@ -246,9 +246,10 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         RenderUtil.prepMatrixForBone(poseStack, bone);
 
         if (!bone.isHidden()) {
-            // 離れたキューブによる外接ボックス異常膨張を完全回避するため、車軸高さ(pivotY * 2)を外径基準にする
+            // 離れたキューブによる外接ボックス異常膨張を完全回避するため、車軸高さ(pivotY)を外径基準にする
+            // (未回転AABB補正込みでデフォルトタイヤと同一外径になる係数 2.48F、大型自作モデル対応のため上限2.50F)
             float pivotYBlocks = Math.abs(bone.getPivotY()) / 16.0F;
-            float targetDiameter = Mth.clamp(pivotYBlocks * 2.0F, 0.35F, 1.20F);
+            float targetDiameter = Mth.clamp(pivotYBlocks * 2.48F, 0.35F, 2.50F);
             float targetWidth = targetDiameter * 0.42F;
             // GeckoLibボーンのpivotX符号から「車体の外側が+Xか-Xか」を車種非依存で自動判定
             boolean outwardIsPosX = bone.getPivotX() >= 0.0F;
