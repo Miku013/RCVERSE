@@ -31,7 +31,8 @@ import java.util.Locale;
 public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
 
     private record WheelReplacement(Matrix4f poseMatrix, float targetWidth, float targetDiameter,
-                                    boolean outwardIsPosX, float initialRotZ, RcTireItem.TireType tireType) {}
+            boolean outwardIsPosX, float initialRotZ, RcTireItem.TireType tireType) {
+    }
 
     private final List<WheelReplacement> pendingWheelReplacements = new ArrayList<>(4);
 
@@ -69,7 +70,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
     }
 
     @Override
-    public void render(RcCarEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+    public void render(RcCarEntity entity, float entityYaw, float partialTick, PoseStack poseStack,
+            MultiBufferSource bufferSource, int packedLight) {
         // レスキュー点滅演出: 点滅タイマー作動中は2tickおきに描画をスキップして高速点滅
         if (entity.getResyncBlinkTicks() > 0) {
             if ((entity.getResyncBlinkTicks() / 2) % 2 == 0) {
@@ -86,8 +88,10 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         if (!entity.isLocallyControlled() && !com.microdrone.mod.client.ReplayHelper.isReplayActive()) {
             // 他プレイヤー操縦・リモート車両: Snapshot Interpolation（第1段階）
             // サーバーから受信したスナップショットを 100ms 遅延バッファで滑らかに毎フレーム補間
-            long renderTime = System.currentTimeMillis() - com.microdrone.mod.sync.VehicleSnapshotBuffer.DEFAULT_INTERPOLATION_DELAY_MS;
-            com.microdrone.mod.sync.InterpolatedTransform transform = entity.getSnapshotBuffer().interpolate(renderTime);
+            long renderTime = System.currentTimeMillis()
+                    - com.microdrone.mod.sync.VehicleSnapshotBuffer.DEFAULT_INTERPOLATION_DELAY_MS;
+            com.microdrone.mod.sync.InterpolatedTransform transform = entity.getSnapshotBuffer()
+                    .interpolate(renderTime);
 
             if (transform.valid()) {
                 // Minecraftバニラの基準描画位置との差分をオフセット移動（物理演算やAABBを破壊せず描画のみ滑らかにする）
@@ -113,7 +117,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         }
 
         // 1/5 スケールに縮小（手のひら・卓上マイクロRCカーサイズ）+ 外部コンフィグ倍率適用
-        float configScale = com.microdrone.mod.config.car.CarConfigManager.getConfig(entity.getVariantId()).properties.scale;
+        float configScale = com.microdrone.mod.config.car.CarConfigManager
+                .getConfig(entity.getVariantId()).properties.scale;
         poseStack.scale(0.2F * configScale, 0.2F * configScale, 0.2F * configScale);
 
         // 車体の進行方向の回転（正面合わせ）
@@ -168,12 +173,15 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             // 円の回転中心(X, Y)はモデルの原点(0, 0)をそのまま維持してブレのない真円回転にし、車軸方向(Z)の厚み中心のみ合わせる
             wheelPose.translate(0.0F, 0.0F, -modelBounds.centerZ());
 
-            tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight, OverlayTexture.NO_OVERLAY);
+            tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight,
+                    OverlayTexture.NO_OVERLAY);
         }
     }
 
     @Override
-    public void renderRecursively(PoseStack poseStack, RcCarEntity animatable, GeoBone bone, RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
+    public void renderRecursively(PoseStack poseStack, RcCarEntity animatable, GeoBone bone, RenderType renderType,
+            MultiBufferSource bufferSource, VertexConsumer buffer, boolean isReRender, float partialTick,
+            int packedLight, int packedOverlay, int colour) {
         boolean isGlass = isGlassBone(bone.getName());
         boolean isBody = isBodyBone(bone.getName());
         LightBoneType lightType = classifyLightBone(bone.getName());
@@ -186,7 +194,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
 
         if (this.renderPass == RenderPass.GLASS) {
             int cubeColour = isGlass ? colour : 0;
-            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, packedLight, cubeColour, 0);
+            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                    packedLight, packedOverlay, colour, packedLight, cubeColour, 0);
             return;
         }
 
@@ -205,7 +214,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
                 primaryColor = EMISSIVE_COLOR_FRONT;
             }
 
-            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, LightTexture.FULL_BRIGHT, primaryColor, boostColor);
+            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                    packedLight, packedOverlay, colour, LightTexture.FULL_BRIGHT, primaryColor, boostColor);
             return;
         }
 
@@ -214,16 +224,19 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         boolean isFrontWheel = "wheel_fl".equals(lowerName) || "wheel_fr".equals(lowerName);
         boolean isRearWheel = "wheel_rl".equals(lowerName) || "wheel_rr".equals(lowerName);
         if (isFrontWheel || isRearWheel) {
-            RcTireItem.TireType activeTire = isFrontWheel ? animatable.getFrontTireType() : animatable.getRearTireType();
+            RcTireItem.TireType activeTire = isFrontWheel ? animatable.getFrontTireType()
+                    : animatable.getRearTireType();
             if (activeTire != null && RcTireModel.hasTireGeoModel(activeTire)) {
-                recordWheelReplacement(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, activeTire);
+                recordWheelReplacement(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender,
+                        partialTick, packedLight, packedOverlay, colour, activeTire);
                 return;
             }
         }
 
         // BASEパス: ガラスボーンは半透明レイヤー側で描くため、ここではキューブ描画のみスキップして子ボーンへ進む
         if (isGlass) {
-            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, packedLight, 0, 0);
+            renderBoneFiltered(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                    packedLight, packedOverlay, colour, packedLight, 0, 0);
             return;
         }
 
@@ -231,7 +244,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
                 || (brakeOn && lightType == LightBoneType.REAR_OR_BRAKE)) {
             packedLight = LightTexture.FULL_BRIGHT;
         }
-        super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, effectiveColour);
+        super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                packedLight, packedOverlay, effectiveColour);
     }
 
     /**
@@ -239,9 +253,9 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
      * 正確なタイヤ外径・幅・外側向きを後段差し替えキューへ記録
      */
     private void recordWheelReplacement(PoseStack poseStack, RcCarEntity animatable, GeoBone bone,
-                                        RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
-                                        boolean isReRender, float partialTick, int packedLight, int packedOverlay,
-                                        int childColour, RcTireItem.TireType tireType) {
+            RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
+            boolean isReRender, float partialTick, int packedLight, int packedOverlay,
+            int childColour, RcTireItem.TireType tireType) {
         poseStack.pushPose();
         RenderUtil.prepMatrixForBone(poseStack, bone);
 
@@ -249,7 +263,7 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             // 離れたキューブによる外接ボックス異常膨張を完全回避するため、車軸高さ(pivotY)を外径基準にする
             // (未回転AABB補正込みでデフォルトタイヤと同一外径になる係数 2.48F、大型自作モデル対応のため上限2.50F)
             float pivotYBlocks = Math.abs(bone.getPivotY()) / 16.0F;
-            float targetDiameter = Mth.clamp(pivotYBlocks * 2.48F, 0.35F, 2.50F);
+            float targetDiameter = Mth.clamp(pivotYBlocks * 2.25F, 0.35F, 2.50F);
             float targetWidth = targetDiameter * 0.42F;
             // GeckoLibボーンのpivotX符号から「車体の外側が+Xか-Xか」を車種非依存で自動判定
             boolean outwardIsPosX = bone.getPivotX() >= 0.0F;
@@ -260,13 +274,13 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             RenderUtil.translateToPivotPoint(poseStack, bone);
             this.pendingWheelReplacements.add(new WheelReplacement(
                     new Matrix4f(poseStack.last().pose()),
-                    targetWidth, targetDiameter, outwardIsPosX, initialRotZ, tireType
-            ));
+                    targetWidth, targetDiameter, outwardIsPosX, initialRotZ, tireType));
             poseStack.popPose();
         }
 
         if (!bone.isHidingChildren()) {
-            renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, childColour);
+            renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                    packedLight, packedOverlay, childColour);
         }
         poseStack.popPose();
     }
@@ -275,9 +289,9 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
      * ボーンの変換行列と子ボーン再帰を維持したまま、条件を満たすボーンのキューブのみを描画する
      */
     private void renderBoneFiltered(PoseStack poseStack, RcCarEntity animatable, GeoBone bone,
-                                    RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
-                                    boolean isReRender, float partialTick, int packedLight, int packedOverlay, int childColour,
-                                    int cubeLight, int primaryCubeColour, int boostCubeColour) {
+            RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
+            boolean isReRender, float partialTick, int packedLight, int packedOverlay, int childColour,
+            int cubeLight, int primaryCubeColour, int boostCubeColour) {
         poseStack.pushPose();
         RenderUtil.prepMatrixForBone(poseStack, bone);
         if (primaryCubeColour != 0 && !bone.isHidden()) {
@@ -287,7 +301,8 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             }
         }
         if (!bone.isHidingChildren()) {
-            renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, childColour);
+            renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick,
+                    packedLight, packedOverlay, childColour);
         }
         poseStack.popPose();
     }
