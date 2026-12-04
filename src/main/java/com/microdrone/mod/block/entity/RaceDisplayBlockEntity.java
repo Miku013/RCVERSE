@@ -14,7 +14,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class RaceDisplayBlockEntity extends BlockEntity {
     private static final java.util.Set<RaceDisplayBlockEntity> ACTIVE_DISPLAYS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -165,7 +167,8 @@ public class RaceDisplayBlockEntity extends BlockEntity {
             }
         }
 
-        // 各連結クラスタを検出
+        // 各連結クラスタを検出（同一左下マスターの重複走査・パケットバーストを防止）
+        Set<BlockPos> processedMasters = new HashSet<>();
         for (BlockPos p : scanned) {
             // 一番左下 (leftDir方向、DOWN方向へ行ける限り進む)
             BlockPos bl = p;
@@ -184,6 +187,11 @@ public class RaceDisplayBlockEntity extends BlockEntity {
                 } else {
                     break;
                 }
+            }
+
+            // すでに同一マスターを処理済みならスキップ
+            if (!processedMasters.add(bl)) {
+                continue;
             }
 
             // bl が左下角の候補
@@ -217,12 +225,18 @@ public class RaceDisplayBlockEntity extends BlockEntity {
                     BlockEntity be = level.getBlockEntity(targetPos);
                     if (be instanceof RaceDisplayBlockEntity rbe) {
                         boolean master = (dx == 0 && dy == 0);
-                        rbe.isMaster = master;
-                        rbe.masterPos = bl;
-                        rbe.multiblockWidth = w;
-                        rbe.multiblockHeight = h;
-                        rbe.setChanged();
-                        level.sendBlockUpdated(targetPos, rbe.getBlockState(), rbe.getBlockState(), 3);
+                        boolean changed = (rbe.isMaster != master)
+                                || !bl.equals(rbe.masterPos)
+                                || (rbe.multiblockWidth != w)
+                                || (rbe.multiblockHeight != h);
+                        if (changed) {
+                            rbe.isMaster = master;
+                            rbe.masterPos = bl;
+                            rbe.multiblockWidth = w;
+                            rbe.multiblockHeight = h;
+                            rbe.setChanged();
+                            level.sendBlockUpdated(targetPos, rbe.getBlockState(), rbe.getBlockState(), 3);
+                        }
                     }
                 }
             }
