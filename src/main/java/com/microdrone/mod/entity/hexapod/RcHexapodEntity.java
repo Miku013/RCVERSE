@@ -773,8 +773,8 @@ public class RcHexapodEntity extends Entity implements GeoEntity, RcControllable
             this.setBoundingBox(this.makeBoundingBox());
         }
 
-        // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (0.25秒間隔)
-        if (moveMagnitude > 0.05f && this.tickCount % 5 == 0) {
+        // 操作キーの入力・実際の相対移動座標・回転方向のテレメトリログ出力 (デバッグモード時のみ 0.25秒間隔)
+        if (this.isDebugMode() && moveMagnitude > 0.05f && this.tickCount % 5 == 0) {
             double dx = this.getX() - this.xOld;
             double dy = this.getY() - this.yOld;
             double dz = this.getZ() - this.zOld;
