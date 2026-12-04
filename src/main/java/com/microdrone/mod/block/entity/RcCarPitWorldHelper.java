@@ -69,11 +69,11 @@ public final class RcCarPitWorldHelper {
      */
     public static List<WheelSlotBox> getWheelBoxes(ItemStack carStack) {
         float s = CAR_DISPLAY_SCALE * CAR_ENTITY_BASE_SCALE * resolveConfigScale(carStack);
-        // 標準RCカー/86のホイール座標（Blockbench px -> 1/16ブロック換算）
+        // 標準RCカー/86のホイール座標（作業台ローカル空間では +Z=フロント, -Z=リア）
         double wx = (10.8 / 16.0) * s;
         double wy = CAR_DISPLAY_Y_OFFSET + (5.2 / 16.0) * s;
-        double frontZ = (-17.2 / 16.0) * s;
-        double rearZ = (19.5 / 16.0) * s;
+        double frontZ = (17.2 / 16.0) * s;
+        double rearZ = (-19.5 / 16.0) * s;
 
         double boxW = Math.max(0.065, (6.0 / 16.0) * s);
         double boxH = Math.max(0.075, (10.5 / 16.0) * s);

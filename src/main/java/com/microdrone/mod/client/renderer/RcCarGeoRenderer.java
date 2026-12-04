@@ -159,8 +159,11 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             if (Math.abs(wr.initialRotZ()) > 0.001F) {
                 wheelPose.mulPose(Axis.ZP.rotation(-wr.initialRotZ()));
             }
-            // タイヤモデルのスポーク表側(+Z)を常に車体の外側(+X または -X)へ向ける
-            wheelPose.mulPose(Axis.YP.rotationDegrees(wr.outwardIsPosX() ? 90.0F : -90.0F));
+            // 元モデルのホイール同様、ピボット(車軸根元)から外側へタイヤ幅の約半分せり出してツライチ配置
+            float outwardSign = wr.outwardIsPosX() ? 1.0F : -1.0F;
+            wheelPose.translate(outwardSign * wr.targetWidth() * 0.45F, 0.0F, 0.0F);
+            // スポーク表側が車体の外側・ブレーキパッドが車体の内側を向くようにY軸±90度回転
+            wheelPose.mulPose(Axis.YP.rotationDegrees(wr.outwardIsPosX() ? -90.0F : 90.0F));
             wheelPose.scale(sxy, sxy, sz);
             // タイヤモデルの幾何中心をボーンのピボット原点へ合わせて真円回転させる
             wheelPose.translate(-modelBounds.centerX(), -modelBounds.centerY(), -modelBounds.centerZ());
