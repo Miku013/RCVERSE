@@ -1,0 +1,27 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "ISI",
+                    "RWR",
+                    "III"
+                ],
+    "key":  {
+                "W":  {
+                          "item":  "minecraft:crafting_table"
+                      },
+                "S":  {
+                          "item":  "microdrone:drone_screws"
+                      },
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "R":  {
+                          "item":  "minecraft:redstone"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_workbench",
+                   "count":  1
+               }
+}

@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "microdrone:item/rc_tire_normal"
-  }
+  "parent": "minecraft:builtin/entity"
 }

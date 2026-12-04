@@ -1,0 +1,21 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "GGG",
+                    "G G",
+                    "SSS"
+                ],
+    "key":  {
+                "S":  {
+                          "item":  "minecraft:smooth_stone"
+                      },
+                "G":  {
+                          "item":  "minecraft:glass"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_showcase",
+                   "count":  1
+               }
+}

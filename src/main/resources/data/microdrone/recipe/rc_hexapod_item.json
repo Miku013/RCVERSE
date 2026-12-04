@@ -1,0 +1,33 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "ISI",
+                    "MFM",
+                    "ECE"
+                ],
+    "key":  {
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "S":  {
+                          "item":  "microdrone:drone_screws"
+                      },
+                "F":  {
+                          "item":  "microdrone:drone_frame"
+                      },
+                "C":  {
+                          "item":  "microdrone:connection_cable"
+                      },
+                "E":  {
+                          "item":  "microdrone:esc_board"
+                      },
+                "M":  {
+                          "item":  "microdrone:motor_tier_1"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_hexapod_item",
+                   "count":  1
+               }
+}

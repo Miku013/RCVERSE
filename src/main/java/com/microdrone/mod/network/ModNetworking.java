@@ -71,6 +71,20 @@ public class ModNetworking {
                 ServerPayloadHandler::handleUpdatePitTires
         );
 
+        // クライアント -> サーバー (多脚ロボット3D分解整備ピット パーツ換装・取り出し同期)
+        registrar.playToServer(
+                UpdateHexapodPitPartsPayload.TYPE,
+                UpdateHexapodPitPartsPayload.STREAM_CODEC,
+                ServerPayloadHandler::handleUpdateHexapodPitParts
+        );
+
+        // クライアント -> サーバー (コースレコーダー操作・設定同期)
+        registrar.playToServer(
+                CourseRecorderPayload.TYPE,
+                CourseRecorderPayload.STREAM_CODEC,
+                ServerPayloadHandler::handleCourseRecorder
+        );
+
         // サーバー -> クライアント (操縦状態通知)
         registrar.playToClient(
                 DronePilotStatePayload.TYPE,

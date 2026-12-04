@@ -460,21 +460,21 @@
 
       <!-- ホイールチェンジ台（RCピット作業台） -->
       <div class="card">
-        <div class="card-thumbnail" style="display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);">
-          <img src="images/items/rc_tire_normal.png" alt="ホイールチェンジ台 (RCピット作業台)" style="width: 110px; height: 110px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 8px 16px rgba(0,0,0,0.6));">
+        <div class="card-thumbnail" style="display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%); overflow: hidden;">
+          <img src="images/gifs/inworld_pit_maintenance.gif" alt="インワールド3D整備ピット" style="width: 100%; height: 100%; object-fit: cover;">
         </div>
         <h3 class="card-title">
           🛞 ホイールチェンジ台 (RCピット作業台)
           <span class="status-badge status-available">🟢 クラフト対応</span>
         </h3>
         <p class="card-text">
-          RCカーをセットして前輪・後輪それぞれに5種類のタイヤを自在に換装できる3Dピット作業台！路面コンディションに合わせた理想のセッティングを追求できます。
+          RCカーや多脚ロボットを天板に載せて、ワールド上で直接外装を外し、タイヤ・バッテリー・モーターを実物3Dパーツのまま換装できるインワールド3D整備作業台！（v1.2.0で完全インワールド化）
         </p>
         <ul class="card-features">
-          <li><strong>3Dチューニングピット</strong>: 360°自由回転、ズーム、タイヤ切替時のアングル自動リセット</li>
-          <li><strong>ショールーム風ターンテーブル</strong>: マシンが美しく自動旋回するショールーム演出を搭載</li>
-          <li><strong>前後独立タイヤ換装</strong>: 前輪（旋回性）と後輪（トラクション/スライド）を個別セッティング</li>
-          <li><strong>リアルタイムHUD連動</strong>: 装着タイヤがHUDに即座に表示され、路面物理へシームレス反映</li>
+          <li><strong>外装リフト＆フェードアウト</strong>: マシンを載せると外装ボディが上へフェードアウトし、シャーシ内部のバッテリー／モータースロットが露出</li>
+          <li><strong>4輪3Dタイヤ差し替え＆静止ブレーキキャリパー</strong>: 換装タイヤが走行回転・ステアリング連動で見た目ごと切り替わり、赤いブレーキキャリパーが奥で静止</li>
+          <li><strong>Tier別3Dバッテリー＆モーター</strong>: Tier 1〜4の専用3Dモデルがシャーシ内部に表示され、召喚・回収時もそのまま引き継ぎ</li>
+          <li><strong>安全エスクローロールバック</strong>: 整備中に7ブロック離れると自動キャンセル＆パーツ返却で増殖・消失ゼロ</li>
           <li><strong>サバイバル対応</strong>: ピストン、鉄インゴット、作業台などでクラフト可能</li>
         </ul>
       </div>
@@ -991,11 +991,40 @@
     </div>
 
     <div class="changelog-box">
+      <!-- v1.2.0 -->
+      <div class="changelog-entry">
+        <div class="changelog-header">
+          <span class="changelog-version">v1.2.0</span>
+          <span class="status-badge status-available">Upcoming Major Release</span>
+          <span class="changelog-date">2026-12-05</span>
+        </div>
+        <ul class="changelog-items">
+          <li><strong>多脚ロボット（RC Hexapod）実装</strong>: 6脚IK実ストローク歩行・左右差動旋回・地形適応・平地専用前方ジャンプ（しゃがみ溜め＋着地吸収）・部位別自動コライダーを備えた新ジャンルビークルを追加。</li>
+          <li><strong>完全インワールド3D分解整備ピット（多脚ロボ＆RCカー対応）</strong>: 作業台天板上でGUIを開かず外装ボディが上へフェードアウト！クロスヘア照準＋手持ちパーツ右クリックでバッテリー・モーター・タイヤを直接換装でき、7ブロック離脱時の安全エスクローロールバックも搭載。</li>
+          <li><strong>4輪3Dタイヤ自動差し替え＆静止ブレーキキャリパー</strong>: ドリフト／グリップ／オフロード／スパイクの4種3Dタイヤを全車種へ自動フィット＆真円回転させ、赤いブレーキキャリパーが回転するスポークの奥で静止するリアル演出を実装。</li>
+          <li><strong>Tier別3Dバッテリー＆モーター＋RC作業台全28種レシピ追加</strong>: Tier 1〜4の専用3Dパーツモデルを実装し、タイヤ・道路マーカー・サーキット装飾を含む全28種のクラフトレシピをRC作業台へ完備。</li>
+        </ul>
+      </div>
+
+      <!-- v1.1.2 -->
+      <div class="changelog-entry">
+        <div class="changelog-header">
+          <span class="changelog-version">v1.1.2</span>
+          <span class="status-badge status-dev">Previous</span>
+          <span class="changelog-date">2026-11-26</span>
+        </div>
+        <ul class="changelog-items">
+          <li><strong>デフォルトRCカー 新3Dモデル＆高解像度テクスチャ実装</strong>: スタンダードRCカーの外装モデルを完全刷新！256×256の緻密なテクスチャと正確なホイール・ステアリング回転ピボットを適用。</li>
+          <li><strong>シャーシ底板（chassis2）のサスペンション着地バウンス連動</strong>: ジャンプ着地時の衝撃沈み込みにシャーシ底面フレームも連動。タイヤが接地したままボディと底板が一体となってドスンと沈み込むリアルな挙動を実現。</li>
+          <li><strong>モデルラック＆ショウケースの表示バグ修正</strong>: 展示ブロックに飾った全スロットのラジコンが86モデルに固定されてしまう不具合を解消。スロットごとのダミー車両クリーン初期化と、金床リネーム名・塗装色・デカール情報の正確な同期を実装。</li>
+        </ul>
+      </div>
+
       <!-- v1.1.1 -->
       <div class="changelog-entry">
         <div class="changelog-header">
           <span class="changelog-version">v1.1.1</span>
-          <span class="status-badge status-available">Latest Release</span>
+          <span class="status-badge status-dev">Previous</span>
           <span class="changelog-date">2026-11-25</span>
         </div>
         <ul class="changelog-items">

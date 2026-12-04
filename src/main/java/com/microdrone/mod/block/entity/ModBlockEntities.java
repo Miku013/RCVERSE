@@ -68,6 +68,10 @@ public class ModBlockEntities {
             BLOCK_ENTITIES.register("rc_pit_station",
                     () -> BlockEntityType.Builder.of(RcPitStationBlockEntity::new, ModBlocks.RC_PIT_STATION.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.microdrone.mod.block.road.CourseRecorderBlockEntity>> COURSE_RECORDER_BE =
+            BLOCK_ENTITIES.register("course_recorder",
+                    () -> BlockEntityType.Builder.of(com.microdrone.mod.block.road.CourseRecorderBlockEntity::new, ModBlocks.COURSE_RECORDER.get()).build(null));
+
     public static void register(IEventBus eventBus) {
         BLOCK_ENTITIES.register(eventBus);
     }

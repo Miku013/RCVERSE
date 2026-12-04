@@ -5,13 +5,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import software.bernie.geckolib.animatable.GeoItem;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 
 /**
- * RCカー用換装タイヤパーツアイテム
+ * RCカー用換装タイヤパーツアイテム (GeckoLib 3Dモデル対応)
  */
-public class RcTireItem extends Item {
+public class RcTireItem extends Item implements GeoItem {
+
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     public enum TireType {
         NORMAL("normal", 1.40f, 1.40f, 1.40f, false, false, ChatFormatting.GRAY),
@@ -87,6 +95,30 @@ public class RcTireItem extends Item {
 
     public TireType getTireType() {
         return tireType;
+    }
+
+    /**
+     * TireType から対応する RcTireItem の 1個 ItemStack を生成（返却・3D差し替え描画共通ヘルパー）
+     */
+    public static ItemStack createStackForType(TireType type) {
+        if (type == null) return new ItemStack(ModItems.TIRE_NORMAL.get());
+        return switch (type) {
+            case DRIFT -> new ItemStack(ModItems.TIRE_DRIFT.get());
+            case GRIP -> new ItemStack(ModItems.TIRE_GRIP.get());
+            case OFFROAD -> new ItemStack(ModItems.TIRE_OFFROAD.get());
+            case SPIKE -> new ItemStack(ModItems.TIRE_SPIKE.get());
+            default -> new ItemStack(ModItems.TIRE_NORMAL.get());
+        };
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "controller", 0, state -> PlayState.STOP));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.cache;
     }
 
     @Override

@@ -1,0 +1,24 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " G ",
+                    "SKS",
+                    " S "
+                ],
+    "key":  {
+                "G":  {
+                          "item":  "minecraft:lime_dye"
+                      },
+                "S":  {
+                          "item":  "minecraft:smooth_stone"
+                      },
+                "K":  {
+                          "item":  "minecraft:black_concrete"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:road_start",
+                   "count":  2
+               }
+}

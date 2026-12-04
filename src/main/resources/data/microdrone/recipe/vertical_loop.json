@@ -1,0 +1,21 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "ISI",
+                    "S S",
+                    "ISI"
+                ],
+    "key":  {
+                "S":  {
+                          "item":  "minecraft:smooth_stone"
+                      },
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:vertical_loop",
+                   "count":  1
+               }
+}

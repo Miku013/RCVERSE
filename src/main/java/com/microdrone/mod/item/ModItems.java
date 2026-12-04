@@ -31,6 +31,9 @@ public class ModItems {
     public static final DeferredHolder<Item, RcSubmarineItem> RC_SUBMARINE_ITEM =
             ITEMS.register("rc_submarine_item", () -> new RcSubmarineItem(new Item.Properties().stacksTo(16)));
 
+    public static final DeferredHolder<Item, RcHexapodItem> RC_HEXAPOD_ITEM =
+            ITEMS.register("rc_hexapod_item", () -> new RcHexapodItem(new Item.Properties().stacksTo(16)));
+
     public static final DeferredHolder<Item, DroneControllerItem> DRONE_CONTROLLER =
             ITEMS.register("drone_controller", () -> new DroneControllerItem(new Item.Properties().stacksTo(1)));
 
@@ -97,6 +100,10 @@ public class ModItems {
     // RCピット作業台 (BlockItem)
     public static final DeferredHolder<Item, BlockItem> RC_PIT_STATION_ITEM =
             ITEMS.register("rc_pit_station", () -> new BlockItem(ModBlocks.RC_PIT_STATION.get(), new Item.Properties()));
+
+    // コースレコードブロック (BlockItem)
+    public static final DeferredHolder<Item, BlockItem> COURSE_RECORDER_ITEM =
+            ITEMS.register("course_recorder", () -> new BlockItem(ModBlocks.COURSE_RECORDER.get(), new Item.Properties()));
 
     // === コース小物・設備システム (Phase 1: カラーコーン ＆ Phase 2: 縁石・ガードレール・タイヤバリア) ===
     public static final DeferredHolder<Item, com.microdrone.mod.block.miniature.TrafficConeItem> TRAFFIC_CONE =

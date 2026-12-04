@@ -115,6 +115,26 @@ public class ServerPayloadHandler {
                             submarine.inputVertical = payload.vertical();
                         }
                     }
+                } else if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity hexapod) {
+                    if (hexapod.isPilotedBy(player)) {
+                        if (payload.stop()) {
+                            hexapod.stopPiloting(player);
+                        } else {
+                            hexapod.inputForward = payload.forward();
+                            hexapod.inputSteer = payload.strafe();
+                            hexapod.inputJump = payload.vertical() > 0.5f;
+                        }
+                    }
+                } else if (entity instanceof com.microdrone.mod.entity.hexapod.RcHexapodEntity hexapod) {
+                    if (hexapod.isPilotedBy(player)) {
+                        if (payload.stop()) {
+                            hexapod.stopPiloting(player);
+                        } else {
+                            hexapod.inputForward = payload.forward();
+                            hexapod.inputSteer = payload.strafe();
+                            hexapod.inputJump = payload.vertical() > 0.5f;
+                        }
+                    }
                 }
 
                 // 撮影用ブロードキャスト同時操作（Cinematic Multi-Vehicle Control）
@@ -324,6 +344,99 @@ public class ServerPayloadHandler {
                     }
                 }
             }
+        });
+    }
+
+    public static void handleCourseRecorder(CourseRecorderPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) {
+                var be = player.level().getBlockEntity(payload.pos());
+                if (be instanceof com.microdrone.mod.block.road.CourseRecorderBlockEntity recorder) {
+                    recorder.setCourseName(payload.courseName());
+                    recorder.setScanRadius(payload.scanRadius());
+                    recorder.setChanged();
+
+                    if (payload.action() == 1) {
+                        // スキャン＆設計図保存
+                        recorder.scanAndRecordCourse(player);
+                    } else if (payload.action() == 2) {
+                        // コース召喚（GUIで設定されたトンネル自動採掘＆防壁フラグ、および回転ステップを渡す）
+                        recorder.spawnCourse(player, payload.autoExcavate(), payload.rotationSteps());
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * 多脚ロボット3D分解整備ピット作業台のパーツ換装・取り外し・機体取り出し処理 (サーバー権威)
+     */
+    public static void handleUpdateHexapodPitParts(UpdateHexapodPitPartsPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            var level = player.level();
+            if (player.distanceToSqr(payload.blockPos().getX() + 0.5, payload.blockPos().getY() + 0.5, payload.blockPos().getZ() + 0.5) > 64.0) {
+                return;
+            }
+            var be = level.getBlockEntity(payload.blockPos());
+            if (!(be instanceof com.microdrone.mod.block.entity.RcPitStationBlockEntity station)) return;
+
+            net.minecraft.world.item.ItemStack vehicle = station.getStoredVehicle();
+            if (vehicle.isEmpty() || !(vehicle.getItem() instanceof com.microdrone.mod.item.RcHexapodItem)) return;
+
+            String slot = payload.slotName();
+            if ("take_out".equals(slot)) {
+                station.setStoredVehicle(net.minecraft.world.item.ItemStack.EMPTY);
+                if (!player.getInventory().add(vehicle)) {
+                    player.drop(vehicle, false);
+                }
+                level.playSound(null, payload.blockPos(), net.minecraft.sounds.SoundEvents.ITEM_PICKUP, net.minecraft.sounds.SoundSource.BLOCKS, 0.8f, 1.1f);
+                return;
+            }
+
+            boolean isBattery = "slot_battery".equals(slot);
+            boolean isMotor = "slot_motor".equals(slot);
+            if (!isBattery && !isMotor) return;
+
+            String nbtKey = isBattery ? "InstalledBattery" : "InstalledMotor";
+            net.minecraft.core.HolderLookup.Provider registries = level.registryAccess();
+
+            net.minecraft.world.item.component.CustomData customData = vehicle.getOrDefault(
+                    net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                    net.minecraft.world.item.component.CustomData.EMPTY);
+            net.minecraft.nbt.CompoundTag tag = customData.copyTag();
+
+            net.minecraft.world.item.ItemStack oldPart = tag.contains(nbtKey)
+                    ? net.minecraft.world.item.ItemStack.parseOptional(registries, tag.getCompound(nbtKey))
+                    : net.minecraft.world.item.ItemStack.EMPTY;
+
+            int invIdx = payload.playerInvSlot();
+            if (invIdx >= 0 && invIdx < player.getInventory().getContainerSize()) {
+                net.minecraft.world.item.ItemStack candidate = player.getInventory().getItem(invIdx);
+                boolean valid = (isBattery && candidate.getItem() instanceof com.microdrone.mod.item.DroneBatteryItem)
+                        || (isMotor && candidate.getItem() instanceof com.microdrone.mod.item.DroneMotorItem);
+                if (!valid) return;
+
+                net.minecraft.world.item.ItemStack toInstall = candidate.split(1);
+                tag.put(nbtKey, toInstall.save(registries));
+                if (!oldPart.isEmpty()) {
+                    if (!player.getInventory().add(oldPart)) {
+                        player.drop(oldPart, false);
+                    }
+                }
+                level.playSound(null, payload.blockPos(), net.minecraft.sounds.SoundEvents.ANVIL_USE, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 1.6f);
+            } else if (invIdx == -1) {
+                if (oldPart.isEmpty()) return;
+                tag.remove(nbtKey);
+                if (!player.getInventory().add(oldPart)) {
+                    player.drop(oldPart, false);
+                }
+                level.playSound(null, payload.blockPos(), net.minecraft.sounds.SoundEvents.ITEM_FRAME_REMOVE_ITEM, net.minecraft.sounds.SoundSource.BLOCKS, 0.7f, 1.2f);
+            }
+
+            vehicle.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+            station.setStoredVehicle(vehicle);
+            station.setChanged();
         });
     }
 }

@@ -68,6 +68,8 @@ public class RcCarItem extends Item {
                     car.setRearTireType(tag.getString("RearTire"));
                 }
             }
+            // 作業台や回収時に保存されたバッテリー・モーターを召喚時へ引き継ぐ
+            car.loadPartsFromItem(itemStack, level.registryAccess());
 
             if (variantToSet != null) {
                 car.setVariantId(variantToSet);

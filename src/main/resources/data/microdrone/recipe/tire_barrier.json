@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "TTT",
+                    "T T",
+                    "TTT"
+                ],
+    "key":  {
+                "T":  {
+                          "item":  "microdrone:rc_tire_normal"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:tire_barrier",
+                   "count":  2
+               }
+}

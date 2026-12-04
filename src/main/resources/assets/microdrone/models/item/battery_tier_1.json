@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "microdrone:item/battery_tier_1"
-  }
+  "parent": "minecraft:builtin/entity"
 }

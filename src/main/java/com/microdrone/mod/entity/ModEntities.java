@@ -68,6 +68,14 @@ public class ModEntities {
                     .updateInterval(1)
                     .build("rc_pilot_dummy"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<com.microdrone.mod.entity.hexapod.RcHexapodEntity>> RC_HEXAPOD =
+            ENTITIES.register("rc_hexapod", () -> EntityType.Builder.<com.microdrone.mod.entity.hexapod.RcHexapodEntity>of(com.microdrone.mod.entity.hexapod.RcHexapodEntity::new, MobCategory.MISC)
+                    .sized(0.6f, 0.35f)
+                    .eyeHeight(0.25f)
+                    .clientTrackingRange(256)
+                    .updateInterval(1)
+                    .build("rc_hexapod"));
+
     public static void register(IEventBus eventBus) {
         ENTITIES.register(eventBus);
     }

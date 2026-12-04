@@ -25,6 +25,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.RC_PLANE_ITEM.get());
                         output.accept(ModItems.RC_BOAT_ITEM.get());
                         output.accept(ModItems.RC_SUBMARINE_ITEM.get());
+                        output.accept(ModItems.RC_HEXAPOD_ITEM.get());
                         output.accept(ModItems.DRONE_CONTROLLER.get());
                         output.accept(ModItems.DRONE_CHARGER_ITEM.get());
                         output.accept(ModItems.TEST_PIVOT_ITEM.get());
@@ -44,6 +45,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.VERTICAL_LOOP_ITEM.get());
                         output.accept(ModItems.ROAD_START_ITEM.get());
                         output.accept(ModItems.ROAD_END_ITEM.get());
+                        output.accept(ModItems.COURSE_RECORDER_ITEM.get());
                         output.accept(ModItems.DECAL_TABLE_ITEM.get());
                         output.accept(ModItems.RC_WORKBENCH_ITEM.get());
                         output.accept(ModItems.RC_RACK_ITEM.get());

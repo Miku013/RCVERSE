@@ -1,0 +1,27 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "GGG",
+                    "SRS",
+                    "III"
+                ],
+    "key":  {
+                "G":  {
+                          "item":  "minecraft:lime_carpet"
+                      },
+                "S":  {
+                          "item":  "minecraft:slime_block"
+                      },
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "R":  {
+                          "item":  "minecraft:redstone"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:jump_pad",
+                   "count":  2
+               }
+}

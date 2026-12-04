@@ -62,6 +62,7 @@ public class ClientModEvents {
         com.microdrone.mod.client.chunk.ClientChunkEvents.register();
         DroneHudOverlay.register();
         RcCarHudOverlay.register();
+        com.microdrone.mod.client.gui.HexapodPitWorldHudOverlay.register();
         TankGunnerHudOverlay.register();
         PlaneFlightHudOverlay.register();
         DroneSoundManager.register();
@@ -75,6 +76,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.RC_PLANE.get(), RcPlaneGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_BOAT.get(), RcBoatGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_SUBMARINE.get(), RcSubmarineGeoRenderer::new);
+        event.registerEntityRenderer(ModEntities.RC_HEXAPOD.get(), com.microdrone.mod.client.renderer.hexapod.RcHexapodRenderer::new);
         event.registerEntityRenderer(ModEntities.RC_PILOT_DUMMY.get(), RcPilotDummyRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.DRONE_CHARGER_BE.get(), DroneChargerBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.TEST_PIVOT_BE.get(), TestPivotBlockEntityRenderer::new);
@@ -89,6 +91,7 @@ public class ClientModEvents {
         event.registerBlockEntityRenderer(ModBlockEntities.RC_RACK_BE.get(), com.microdrone.mod.client.renderer.RcRackBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.RC_SHOWCASE_BE.get(), com.microdrone.mod.client.renderer.RcShowcaseBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.RC_PIT_STATION.get(), com.microdrone.mod.client.renderer.RcPitStationBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.COURSE_RECORDER_BE.get(), com.microdrone.mod.client.renderer.CourseRecorderBlockEntityRenderer::new);
     }
 
     private static void registerMenuScreens(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) {
@@ -112,6 +115,45 @@ public class ClientModEvents {
                 return this.renderer;
             }
         }, ModItems.DRONE_CONTROLLER.get());
+
+        // バッテリー Tier 1〜4 の GeckoLib 3D アイテムレンダラー (未配置Tierは2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private DroneBatteryItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new DroneBatteryItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.BATTERY_TIER_1.get(), ModItems.BATTERY_TIER_2.get(), ModItems.BATTERY_TIER_3.get(), ModItems.BATTERY_TIER_4.get());
+
+        // モーター Tier 1〜4 の GeckoLib 3D アイテムレンダラー (未配置Tierは2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.MOTOR_TIER_1.get(), ModItems.MOTOR_TIER_2.get(), ModItems.MOTOR_TIER_3.get(), ModItems.MOTOR_TIER_4.get());
+
+        // RCカー用換装タイヤ 5種の GeckoLib 3D アイテムレンダラー (未配置は2Dへ安全フォールバック)
+        event.registerItem(new IClientItemExtensions() {
+            private com.microdrone.mod.client.renderer.item.RcTireItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new com.microdrone.mod.client.renderer.item.RcTireItemRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.TIRE_NORMAL.get(), ModItems.TIRE_DRIFT.get(), ModItems.TIRE_GRIP.get(), ModItems.TIRE_OFFROAD.get(), ModItems.TIRE_SPIKE.get());
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -121,10 +163,37 @@ public class ClientModEvents {
     private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
             CarConfigManager.loadConfigs();
+            com.microdrone.mod.client.model.DroneBatteryModel.clearCache();
+            com.microdrone.mod.client.model.DroneMotorModel.clearCache();
+            com.microdrone.mod.client.model.RcTireModel.clearCache();
+
+            // 多脚ロボット(ヘキサポッド)の胴体・兵装 .geo.json 自動サイズ解析 (保護対策 #4)
+            // 他車種(CarConfigManager)と例外分離し、破損した自作モデルでも安全にフォールバック
+            try {
+                net.minecraft.resources.ResourceLocation hexModelLoc =
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                                com.microdrone.mod.MicroDroneMod.MODID, "geo/rc_hexapod.geo.json");
+                java.util.Optional<net.minecraft.server.packs.resources.Resource> res =
+                        resourceManager.getResource(hexModelLoc);
+                if (res.isPresent()) {
+                    try (java.io.InputStream is = res.get().open()) {
+                        com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.reloadFromStream(
+                                is, "ResourcePack(" + hexModelLoc + ")");
+                    }
+                } else {
+                    com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.loadBuiltinDefault();
+                }
+            } catch (Exception e) {
+                com.microdrone.mod.MicroDroneMod.LOGGER.error("[ClientModEvents] Failed to reload hexapod model bounds, falling back safely: {}", e.getMessage());
+                com.microdrone.mod.entity.hexapod.HexapodModelBoundsLoader.loadBuiltinDefault();
+            }
         });
     }
 
     private static void registerAdditionalModels(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
         event.register(DroneControllerItemRenderer.GUI_MODEL);
+        DroneBatteryItemRenderer.GUI_MODELS.values().forEach(event::register);
+        com.microdrone.mod.client.renderer.item.DroneMotorItemRenderer.GUI_MODELS.values().forEach(event::register);
+        com.microdrone.mod.client.renderer.item.RcTireItemRenderer.GUI_MODELS.values().forEach(event::register);
     }
 }

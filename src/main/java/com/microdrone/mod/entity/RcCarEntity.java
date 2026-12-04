@@ -143,6 +143,32 @@ public class RcCarEntity extends Entity implements GeoEntity, RcControllable, co
     private com.microdrone.mod.item.RcTireItem.TireType rearTireType = null;
     private double accumulatedDistance = 0.0;
 
+    // ピット作業台インワールド整備プレビュー用（通常走行時は常に false / 0.0f）
+    public boolean isPitPreview = false;
+    public float exteriorLiftOffset = 0.0f;
+
+    /**
+     * アイテムNBT(InstalledBattery / InstalledMotor)から装着パーツを読み込んで同期する
+     */
+    public void loadPartsFromItem(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        this.installedBattery = ItemStack.EMPTY;
+        this.installedMotor = ItemStack.EMPTY;
+        if (!stack.isEmpty()) {
+            var customData = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+            if (customData != null) {
+                CompoundTag tag = customData.copyTag();
+                if (tag.contains("InstalledBattery", 10)) {
+                    this.installedBattery = ItemStack.parseOptional(registries, tag.getCompound("InstalledBattery"));
+                }
+                if (tag.contains("InstalledMotor", 10)) {
+                    this.installedMotor = ItemStack.parseOptional(registries, tag.getCompound("InstalledMotor"));
+                }
+            }
+        }
+        updateBatterySyncData();
+        updateMotorSyncData();
+    }
+
     public ItemStack getInstalledTire() {
         return this.installedTire;
     }
@@ -2145,19 +2171,26 @@ public class RcCarEntity extends Entity implements GeoEntity, RcControllable, co
                         dropStack,
                         tag -> tag.putString("RearTire", this.rearTireType.getId()));
             }
-            ItemEntity item = new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), dropStack);
-            this.level().addFreshEntity(item);
-
+            // 装着中のバッテリー・モーターはアイテムNBTへ引き継いで保持（作業台整備と完全連携）
             if (!this.installedBattery.isEmpty()) {
-                this.level().addFreshEntity(
-                        new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), this.installedBattery));
+                net.minecraft.nbt.Tag batTag = this.installedBattery.save(this.level().registryAccess());
+                net.minecraft.world.item.component.CustomData.update(
+                        net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                        dropStack,
+                        tag -> tag.put("InstalledBattery", batTag));
                 this.installedBattery = ItemStack.EMPTY;
             }
             if (!this.installedMotor.isEmpty()) {
-                this.level().addFreshEntity(
-                        new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), this.installedMotor));
+                net.minecraft.nbt.Tag motTag = this.installedMotor.save(this.level().registryAccess());
+                net.minecraft.world.item.component.CustomData.update(
+                        net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                        dropStack,
+                        tag -> tag.put("InstalledMotor", motTag));
                 this.installedMotor = ItemStack.EMPTY;
             }
+            ItemEntity item = new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), dropStack);
+            this.level().addFreshEntity(item);
+
             if (!this.installedTire.isEmpty()) {
                 this.level().addFreshEntity(
                         new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), this.installedTire));
