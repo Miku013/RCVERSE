@@ -161,14 +161,14 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                     player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
                     return ItemInteractionResult.SUCCESS;
                 }
-                // スニーク右クリック: 整備確定＆元タイヤ返却
+                // スニーク右クリック: 整備確定＆外装閉鎖＆元パーツ返却
                 if (player.isShiftKeyDown()) {
                     station.commitMaintenance(player);
                     return ItemInteractionResult.SUCCESS;
                 }
                 // タイヤアイテムを持って前輪／後輪を狙って右クリック: 直接換装
                 if (stack.getItem() instanceof RcTireItem) {
-                    String hitSlot = RcCarPitWorldHelper.raycastTireSlot(pos, state, station.getStoredVehicle(), player);
+                    String hitSlot = RcCarPitWorldHelper.raycastAnySlot(pos, state, station.getStoredVehicle(), player, false);
                     if (RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(hitSlot) || RcCarPitWorldHelper.SLOT_TIRE_REAR.equals(hitSlot)) {
                         station.installOrSwapCarTire(player, hitSlot, stack);
                     } else {
@@ -176,8 +176,27 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                     }
                     return ItemInteractionResult.SUCCESS;
                 }
+                // バッテリー／モーターを持って内部スロットを狙って右クリック: 直接換装
+                boolean isBatteryItem = stack.getItem() instanceof DroneBatteryItem;
+                boolean isMotorItem = stack.getItem() instanceof DroneMotorItem;
+                if (isBatteryItem || isMotorItem) {
+                    String hitSlot = RcCarPitWorldHelper.raycastAnySlot(pos, state, station.getStoredVehicle(), player, true);
+                    if (isBatteryItem && RcCarPitWorldHelper.SLOT_BATTERY.equals(hitSlot)) {
+                        station.installOrSwapPart(player, RcCarPitWorldHelper.SLOT_BATTERY, stack);
+                    } else if (isMotorItem && RcCarPitWorldHelper.SLOT_MOTOR.equals(hitSlot)) {
+                        station.installOrSwapPart(player, RcCarPitWorldHelper.SLOT_MOTOR, stack);
+                    } else if (isBatteryItem) {
+                        player.displayClientMessage(Component.literal("§eシャーシ後部のバッテリー枠に照準を合わせて右クリックしてください"), true);
+                    } else {
+                        player.displayClientMessage(Component.literal("§eシャーシ前部のモーター枠に照準を合わせて右クリックしてください"), true);
+                    }
+                    return ItemInteractionResult.SUCCESS;
+                }
             } else {
-                if (player.isShiftKeyDown() || stack.getItem() instanceof RcTireItem) {
+                if (player.isShiftKeyDown()
+                        || stack.getItem() instanceof RcTireItem
+                        || stack.getItem() instanceof DroneBatteryItem
+                        || stack.getItem() instanceof DroneMotorItem) {
                     return ItemInteractionResult.SUCCESS;
                 }
             }
@@ -280,8 +299,18 @@ public class RcPitStationBlock extends HorizontalDirectionalBlock implements Ent
                         player.displayClientMessage(Component.literal("§c他のプレイヤーが整備中です"), true);
                         return InteractionResult.SUCCESS;
                     }
-                    // 素手クリック（またはスニーク素手クリック）で整備確定＆元タイヤ返却
-                    station.commitMaintenance(player);
+                    // スニーク素手クリック: 整備確定＆外装閉鎖
+                    if (player.isShiftKeyDown()) {
+                        station.commitMaintenance(player);
+                        return InteractionResult.SUCCESS;
+                    }
+                    // 素手でバッテリー／モーター枠を狙って右クリック: パーツ取り外し / それ以外なら整備確定＆外装閉鎖
+                    String hitSlot = RcCarPitWorldHelper.raycastAnySlot(pos, state, stored, player, true);
+                    if (RcCarPitWorldHelper.SLOT_BATTERY.equals(hitSlot) || RcCarPitWorldHelper.SLOT_MOTOR.equals(hitSlot)) {
+                        station.removePart(player, hitSlot);
+                    } else {
+                        station.commitMaintenance(player);
+                    }
                 } else {
                     // 非整備中: スニーク素手クリックで機体回収 / 通常素手クリックでタイヤ整備開始
                     if (player.isShiftKeyDown()) {

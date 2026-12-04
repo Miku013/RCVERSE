@@ -24,6 +24,8 @@ public final class RcCarPitWorldHelper {
 
     public static final String SLOT_TIRE_FRONT = "slot_tire_front";
     public static final String SLOT_TIRE_REAR = "slot_tire_rear";
+    public static final String SLOT_BATTERY = "slot_battery";
+    public static final String SLOT_MOTOR = "slot_motor";
 
     /** RcPitStationBlockEntityRenderer と完全一致する基準配置定数 */
     public static final double TABLE_TOP_Y = 0.88;
@@ -88,10 +90,39 @@ public final class RcCarPitWorldHelper {
     }
 
     /**
-     * プレイヤーの視線（クロスヘア）から、作業台上のRCカーの前輪／後輪どちらを狙っているか判定する
+     * 外装リフトアップ時にシャーシ内部へ露出するバッテリー／モータースロット枠一覧を返す
+     */
+    public static List<WheelSlotBox> getInternalSlotBoxes(ItemStack carStack) {
+        float s = CAR_DISPLAY_SCALE * CAR_ENTITY_BASE_SCALE * resolveConfigScale(carStack);
+        double wy = CAR_DISPLAY_Y_OFFSET + (7.5 / 16.0) * s;
+        // 作業台ローカル空間: +Z=フロント, -Z=リア
+        double motorZ = (6.5 / 16.0) * s;
+        double batteryZ = (-6.5 / 16.0) * s;
+
+        double batW = Math.max(0.095, (11.0 / 16.0) * s);
+        double batH = Math.max(0.065, (6.0 / 16.0) * s);
+        double batL = Math.max(0.090, (10.5 / 16.0) * s);
+
+        double motW = Math.max(0.085, (10.0 / 16.0) * s);
+        double motH = Math.max(0.065, (6.0 / 16.0) * s);
+        double motL = Math.max(0.085, (10.0 / 16.0) * s);
+
+        return List.of(
+                new WheelSlotBox(SLOT_BATTERY, new Vec3(0.0, wy, batteryZ), batW, batH, batL),
+                new WheelSlotBox(SLOT_MOTOR, new Vec3(0.0, wy, motorZ), motW, motH, motL)
+        );
+    }
+
+    /**
+     * プレイヤーの視線（クロスヘア）から、作業台上のRCカーの前輪／後輪／バッテリー／モーターのどれを狙っているか判定する
      */
     @Nullable
     public static String raycastTireSlot(BlockPos pos, BlockState state, ItemStack carStack, Player player) {
+        return raycastAnySlot(pos, state, carStack, player, true);
+    }
+
+    @Nullable
+    public static String raycastAnySlot(BlockPos pos, BlockState state, ItemStack carStack, Player player, boolean includeInternal) {
         Vec3 eyeWorld = player.getEyePosition();
         Vec3 lookWorld = player.getLookAngle();
         Vec3 endWorld = eyeWorld.add(lookWorld.scale(MAX_REACH));
@@ -105,11 +136,17 @@ public final class RcCarPitWorldHelper {
         String bestSlot = null;
         double bestDistSq = Double.POSITIVE_INFINITY;
 
-        for (WheelSlotBox wb : getWheelBoxes(carStack)) {
+        java.util.ArrayList<WheelSlotBox> allBoxes = new java.util.ArrayList<>(getWheelBoxes(carStack));
+        if (includeInternal) {
+            allBoxes.addAll(getInternalSlotBoxes(carStack));
+        }
+
+        for (WheelSlotBox wb : allBoxes) {
             Vec3 lc = wb.localCenter();
-            double hw = wb.width() * 0.5 + HIT_MARGIN;
-            double hh = wb.height() * 0.5 + HIT_MARGIN;
-            double hl = wb.length() * 0.5 + HIT_MARGIN;
+            double margin = (SLOT_BATTERY.equals(wb.slotName()) || SLOT_MOTOR.equals(wb.slotName())) ? 0.025 : HIT_MARGIN;
+            double hw = wb.width() * 0.5 + margin;
+            double hh = wb.height() * 0.5 + margin;
+            double hl = wb.length() * 0.5 + margin;
 
             AABB box = new AABB(
                     lc.x - hw, lc.y - hh, lc.z - hl,

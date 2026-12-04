@@ -123,7 +123,7 @@ public class RcVehicleDisplayRenderer {
         return false;
     }
 
-    private static void syncCarData(RcCarEntity car, ItemStack stack) {
+    public static void syncCarData(RcCarEntity car, ItemStack stack) {
         String variantToSet = "default";
         int bodyColor = 0xFFFFFF;
         List<CarDecalData> decals = Collections.emptyList();

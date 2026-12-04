@@ -137,7 +137,7 @@ public class RcPitStationBlockEntity extends BlockEntity {
         if (isHexapod) {
             player.displayClientMessage(Component.literal("§b[整備開始] §f部位を狙ってパーツ右クリックで交換 / 素手で取外 / スニーク右クリックで完了"), true);
         } else {
-            player.displayClientMessage(Component.literal("§b[タイヤ整備開始] §f前輪/後輪を狙ってタイヤ右クリックで交換 / スニーク右クリックで確定"), true);
+            player.displayClientMessage(Component.literal("§b[整備開始] §fタイヤ・バッテリー・モーターを狙って右クリックで交換 / スニーク右クリックで確定"), true);
         }
     }
 
@@ -190,7 +190,10 @@ public class RcPitStationBlockEntity extends BlockEntity {
      */
     public boolean installOrSwapPart(Player player, String slotName, ItemStack heldStack) {
         if (this.level == null || this.level.isClientSide || !this.maintenanceOpen) return false;
-        if (this.storedVehicle.isEmpty() || !(this.storedVehicle.getItem() instanceof RcHexapodItem)) return false;
+        if (this.storedVehicle.isEmpty()
+                || (!(this.storedVehicle.getItem() instanceof RcHexapodItem) && !(this.storedVehicle.getItem() instanceof RcCarItem))) {
+            return false;
+        }
 
         boolean isBattery = "slot_battery".equals(slotName);
         boolean isMotor = "slot_motor".equals(slotName);
@@ -239,7 +242,10 @@ public class RcPitStationBlockEntity extends BlockEntity {
      */
     public boolean removePart(Player player, String slotName) {
         if (this.level == null || this.level.isClientSide || !this.maintenanceOpen) return false;
-        if (this.storedVehicle.isEmpty() || !(this.storedVehicle.getItem() instanceof RcHexapodItem)) return false;
+        if (this.storedVehicle.isEmpty()
+                || (!(this.storedVehicle.getItem() instanceof RcHexapodItem) && !(this.storedVehicle.getItem() instanceof RcCarItem))) {
+            return false;
+        }
 
         boolean isBattery = "slot_battery".equals(slotName);
         boolean isMotor = "slot_motor".equals(slotName);

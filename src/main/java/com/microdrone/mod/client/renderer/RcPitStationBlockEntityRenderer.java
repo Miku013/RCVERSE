@@ -29,6 +29,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 public class RcPitStationBlockEntityRenderer implements BlockEntityRenderer<RcPitStationBlockEntity> {
 
     private static RcHexapodEntity dummyHexapod;
+    private static com.microdrone.mod.entity.RcCarEntity dummyPitCar;
 
     public RcPitStationBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -44,6 +45,12 @@ public class RcPitStationBlockEntityRenderer implements BlockEntityRenderer<RcPi
         // 多脚ロボット: 完全インワールド整備モード対応の3D描画（外装リフトフェード＋視線スロットハイライト＋3Dパーツ実物）
         if (vehicle.getItem() instanceof RcHexapodItem) {
             renderHexapodOnStation(blockEntity, vehicle, level, poseStack, bufferSource, packedLight);
+            return;
+        }
+
+        // RCカー: 外装リフト＆フェードアウト＋4輪＆内部バッテリー／モータースロット＋3Dパーツ実物描画
+        if (vehicle.getItem() instanceof com.microdrone.mod.item.RcCarItem) {
+            renderCarOnStation(blockEntity, vehicle, level, poseStack, bufferSource, packedLight);
             return;
         }
 
@@ -75,19 +82,52 @@ public class RcPitStationBlockEntityRenderer implements BlockEntityRenderer<RcPi
                 0.0F
         );
 
-        // RCカー整備中: 前後4輪の3Dハイライト枠をワールド上に直接描画
-        if (vehicle.getItem() instanceof com.microdrone.mod.item.RcCarItem && blockEntity.isMaintenanceOpen()) {
+        poseStack.popPose();
+    }
+
+    private void renderCarOnStation(RcPitStationBlockEntity blockEntity, ItemStack vehicle, Level level,
+                                    PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        if (dummyPitCar == null || dummyPitCar.level() != level) {
+            dummyPitCar = ModEntities.RC_CAR.get().create(level);
+        }
+        if (dummyPitCar == null) return;
+
+        RcVehicleDisplayRenderer.syncCarData(dummyPitCar, vehicle);
+        dummyPitCar.isPitPreview = true;
+        dummyPitCar.exteriorLiftOffset = blockEntity.clientExteriorLift;
+        dummyPitCar.setYRot(0.0F);
+        dummyPitCar.yRotO = 0.0F;
+
+        float yRot = HexapodPitWorldHelper.getFacingYRot(blockEntity.getBlockState());
+        poseStack.pushPose();
+        poseStack.translate(0.5, com.microdrone.mod.block.entity.RcCarPitWorldHelper.TABLE_TOP_Y, 0.5);
+        poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
+
+        // RCカー本体描画（外装フェードアウト＋差し替え4輪3Dタイヤ）
+        poseStack.pushPose();
+        poseStack.translate(0.0, com.microdrone.mod.block.entity.RcCarPitWorldHelper.CAR_DISPLAY_Y_OFFSET, 0.0);
+        float scale = com.microdrone.mod.block.entity.RcCarPitWorldHelper.CAR_DISPLAY_SCALE;
+        poseStack.scale(scale, scale, scale);
+        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        dispatcher.setRenderShadow(false);
+        dispatcher.render(dummyPitCar, 0.0, 0.0, 0.0, 0.0F, 1.0F, poseStack, bufferSource, packedLight);
+        dispatcher.setRenderShadow(true);
+        poseStack.popPose();
+
+        // 整備中: 4輪タイヤ枠＋外装開放時の内部バッテリー／モーター枠＆3D実物パーツを描画
+        if (blockEntity.isMaintenanceOpen() || blockEntity.clientExteriorLift > 0.05f) {
             String hoveredSlot = null;
             Player localPlayer = Minecraft.getInstance().player;
-            if (localPlayer != null && localPlayer.distanceToSqr(
+            if (blockEntity.isMaintenanceOpen() && localPlayer != null && localPlayer.distanceToSqr(
                     blockEntity.getBlockPos().getX() + 0.5,
                     blockEntity.getBlockPos().getY() + 0.5,
                     blockEntity.getBlockPos().getZ() + 0.5) <= RcPitStationBlockEntity.CANCEL_DISTANCE * RcPitStationBlockEntity.CANCEL_DISTANCE) {
-                hoveredSlot = com.microdrone.mod.block.entity.RcCarPitWorldHelper.raycastTireSlot(
-                        blockEntity.getBlockPos(), blockEntity.getBlockState(), vehicle, localPlayer);
+                boolean includeInternal = blockEntity.clientExteriorLift > 0.35f;
+                hoveredSlot = com.microdrone.mod.block.entity.RcCarPitWorldHelper.raycastAnySlot(
+                        blockEntity.getBlockPos(), blockEntity.getBlockState(), vehicle, localPlayer, includeInternal);
             }
-            com.microdrone.mod.client.renderer.hexapod.HexapodDebugRenderer.renderCarTireSlots(
-                    poseStack, bufferSource, vehicle, hoveredSlot);
+            com.microdrone.mod.client.renderer.hexapod.HexapodDebugRenderer.renderCarPitSlots(
+                    poseStack, bufferSource, vehicle, level, packedLight, hoveredSlot, blockEntity.clientExteriorLift);
         }
 
         poseStack.popPose();

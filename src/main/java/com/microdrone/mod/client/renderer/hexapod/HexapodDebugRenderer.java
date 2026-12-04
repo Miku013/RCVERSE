@@ -267,10 +267,26 @@ public class HexapodDebugRenderer {
 
     /**
      * RCカーのインワールド整備モード専用:
-     * 作業台天板上のRCカー前後4輪にタイヤ交換ハイライト枠を描画する
+     * パス1: 作業台天板上の前後4輪タイヤ枠＋外装開放時の内部バッテリー／モーター枠を描画
+     * パス2: シャーシ内部に装着中のバッテリー・モーター実物3Dアイテムを描画
      */
-    public static void renderCarTireSlots(PoseStack poseStack, MultiBufferSource bufferSource,
-                                          ItemStack carStack, @javax.annotation.Nullable String hoveredSlot) {
+    public static void renderCarPitSlots(PoseStack poseStack, MultiBufferSource bufferSource,
+                                         ItemStack carStack, net.minecraft.world.level.Level level, int packedLight,
+                                         @javax.annotation.Nullable String hoveredSlot, float exteriorLift) {
+        var customData = carStack.getOrDefault(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.EMPTY);
+        net.minecraft.nbt.CompoundTag tag = customData.copyTag();
+        ItemStack installedBattery = tag.contains("InstalledBattery")
+                ? ItemStack.parseOptional(level.registryAccess(), tag.getCompound("InstalledBattery"))
+                : ItemStack.EMPTY;
+        ItemStack installedMotor = tag.contains("InstalledMotor")
+                ? ItemStack.parseOptional(level.registryAccess(), tag.getCompound("InstalledMotor"))
+                : ItemStack.EMPTY;
+
+        float internalAlpha = Mth.clamp((exteriorLift - 0.15f) / 0.5f, 0.0f, 1.0f);
+
+        // パス1: ハイライト枠を一括描画
         VertexConsumer consumer = bufferSource.getBuffer(DEBUG_LINES);
         PoseStack.Pose pose = poseStack.last();
 
@@ -282,11 +298,11 @@ public class HexapodDebugRenderer {
 
             float r, g, b;
             if (isHovered) {
-                r = 1.0f; g = 0.92f; b = 0.2f; // 照準中: 明るい黄色
+                r = 1.0f; g = 0.92f; b = 0.2f;
             } else if (isFront) {
-                r = 0.2f; g = 0.9f; b = 1.0f;  // 前輪: シアン
+                r = 0.2f; g = 0.9f; b = 1.0f;
             } else {
-                r = 0.35f; g = 0.95f; b = 0.45f; // 後輪: グリーン
+                r = 0.35f; g = 0.95f; b = 0.45f;
             }
 
             double pad = isHovered ? 0.012 : 0.003;
@@ -300,6 +316,71 @@ public class HexapodDebugRenderer {
                     lc.x + hw, lc.y + hh, lc.z + hl,
                     r, g, b, isHovered ? 0.98f : 0.72f
             );
+        }
+
+        var internalBoxes = com.microdrone.mod.block.entity.RcCarPitWorldHelper.getInternalSlotBoxes(carStack);
+        if (internalAlpha > 0.01f) {
+            for (com.microdrone.mod.block.entity.RcCarPitWorldHelper.WheelSlotBox sb : internalBoxes) {
+                Vec3 lc = sb.localCenter();
+                boolean isHovered = sb.slotName().equals(hoveredSlot);
+                boolean isBat = com.microdrone.mod.block.entity.RcCarPitWorldHelper.SLOT_BATTERY.equals(sb.slotName());
+                boolean installed = isBat ? !installedBattery.isEmpty() : !installedMotor.isEmpty();
+
+                float r, g, b;
+                if (isHovered) {
+                    r = 1.0f; g = 0.92f; b = 0.2f;
+                } else if (installed) {
+                    r = 0.25f; g = 0.95f; b = 0.45f;
+                } else if (isBat) {
+                    r = 0.45f; g = 0.85f; b = 1.0f;
+                } else {
+                    r = 1.0f; g = 0.65f; b = 0.2f;
+                }
+
+                double pad = isHovered ? 0.010 : 0.003;
+                double hw = sb.width() * 0.5 + pad;
+                double hh = sb.height() * 0.5 + pad;
+                double hl = sb.length() * 0.5 + pad;
+
+                renderBoundingBox(
+                        pose, consumer,
+                        lc.x - hw, lc.y - hh, lc.z - hl,
+                        lc.x + hw, lc.y + hh, lc.z + hl,
+                        r, g, b, 0.92f * internalAlpha
+                );
+            }
+        }
+
+        // パス2: シャーシ内部の装着中3Dバッテリー・3Dモーターを描画 (バッファ競合を防ぐため別パス)
+        if (internalAlpha > 0.01f) {
+            ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
+            for (com.microdrone.mod.block.entity.RcCarPitWorldHelper.WheelSlotBox sb : internalBoxes) {
+                boolean isBat = com.microdrone.mod.block.entity.RcCarPitWorldHelper.SLOT_BATTERY.equals(sb.slotName());
+                ItemStack partStack = isBat ? installedBattery : installedMotor;
+                if (partStack.isEmpty()) continue;
+
+                Vec3 lc = sb.localCenter();
+                float fitDim = (float) Math.min(sb.width(), Math.min(sb.length(), sb.height() * 1.5));
+                float baseScale = Mth.clamp(fitDim * 1.35f, 0.08f, 0.35f);
+                float slotMultiplier = isBat ? 1.0f : 1.5f;
+                float itemScale = baseScale * slotMultiplier * internalAlpha;
+                double renderY = lc.y - sb.height() * 0.5;
+
+                poseStack.pushPose();
+                poseStack.translate(lc.x, renderY, lc.z);
+                poseStack.scale(itemScale, itemScale, itemScale);
+                itemRenderer.renderStatic(
+                        partStack,
+                        ItemDisplayContext.FIXED,
+                        packedLight,
+                        OverlayTexture.NO_OVERLAY,
+                        poseStack,
+                        bufferSource,
+                        level,
+                        0
+                );
+                poseStack.popPose();
+            }
         }
     }
 

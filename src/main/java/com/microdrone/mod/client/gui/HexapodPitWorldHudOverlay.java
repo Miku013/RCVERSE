@@ -124,7 +124,8 @@ public class HexapodPitWorldHudOverlay {
 
     private void renderCarTireHud(GuiGraphics graphics, Font font, BlockPos pos,
                                   RcPitStationBlockEntity station, ItemStack vehicle, Player player) {
-        String hitSlot = RcCarPitWorldHelper.raycastTireSlot(pos, station.getBlockState(), vehicle, player);
+        boolean includeInternal = station.clientExteriorLift > 0.35f;
+        String hitSlot = RcCarPitWorldHelper.raycastAnySlot(pos, station.getBlockState(), vehicle, player, includeInternal);
         int cx = graphics.guiWidth() / 2;
         int baseY = graphics.guiHeight() / 2 + 16;
 
@@ -133,30 +134,59 @@ public class HexapodPitWorldHudOverlay {
         int borderColor;
 
         if (hitSlot != null) {
-            boolean isFront = RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(hitSlot);
-            String nbtKey = isFront ? "FrontTire" : "RearTire";
             CustomData customData = vehicle.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
             CompoundTag tag = customData.copyTag();
-            String currentId = tag.contains(nbtKey) ? tag.getString(nbtKey) : "normal";
-            RcTireItem.TireType currentType = RcTireItem.TireType.fromId(currentId);
-
             ItemStack held = player.getMainHandItem();
-            String posLabel = isFront ? "§b前輪 (FRONT)" : "§a後輪 (REAR)";
-            line1 = "🛞 " + posLabel + " §f: " + currentType.getColor() + currentType.getId().toUpperCase();
 
-            if (held.getItem() instanceof RcTireItem heldTire) {
-                if (heldTire.getTireType() == currentType) {
-                    line2 = "§7すでに同じタイヤが装着されています";
+            if (RcCarPitWorldHelper.SLOT_BATTERY.equals(hitSlot)) {
+                ItemStack installed = tag.contains("InstalledBattery")
+                        ? ItemStack.parseOptional(player.level().registryAccess(), tag.getCompound("InstalledBattery"))
+                        : ItemStack.EMPTY;
+                line1 = "§b🔋 バッテリー §f: " + (installed.isEmpty() ? "§7[未装着]" : "§a" + installed.getHoverName().getString());
+                if (held.getItem() instanceof DroneBatteryItem) {
+                    line2 = "§e[右クリック] §f" + held.getHoverName().getString() + " を装着/交換";
+                } else if (held.isEmpty() && !installed.isEmpty()) {
+                    line2 = "§e[素手右クリック] §fバッテリーを取り外す";
                 } else {
-                    line2 = "§e[右クリック] §f" + held.getHoverName().getString() + " に交換";
+                    line2 = "§7バッテリーを持って右クリックで交換 / スニーク右クリックで確定";
                 }
+                borderColor = 0xFF38BDF8;
+            } else if (RcCarPitWorldHelper.SLOT_MOTOR.equals(hitSlot)) {
+                ItemStack installed = tag.contains("InstalledMotor")
+                        ? ItemStack.parseOptional(player.level().registryAccess(), tag.getCompound("InstalledMotor"))
+                        : ItemStack.EMPTY;
+                line1 = "§6⚙ モーター §f: " + (installed.isEmpty() ? "§7[未装着]" : "§a" + installed.getHoverName().getString());
+                if (held.getItem() instanceof DroneMotorItem) {
+                    line2 = "§e[右クリック] §f" + held.getHoverName().getString() + " を装着/交換";
+                } else if (held.isEmpty() && !installed.isEmpty()) {
+                    line2 = "§e[素手右クリック] §fモーターを取り外す";
+                } else {
+                    line2 = "§7モーターを持って右クリックで交換 / スニーク右クリックで確定";
+                }
+                borderColor = 0xFFF59E0B;
             } else {
-                line2 = "§7タイヤを持って右クリックで交換 / スニーク右クリックで確定";
+                boolean isFront = RcCarPitWorldHelper.SLOT_TIRE_FRONT.equals(hitSlot);
+                String nbtKey = isFront ? "FrontTire" : "RearTire";
+                String currentId = tag.contains(nbtKey) ? tag.getString(nbtKey) : "normal";
+                RcTireItem.TireType currentType = RcTireItem.TireType.fromId(currentId);
+
+                String posLabel = isFront ? "§b前輪 (FRONT)" : "§a後輪 (REAR)";
+                line1 = "🛞 " + posLabel + " §f: " + currentType.getColor() + currentType.getId().toUpperCase();
+
+                if (held.getItem() instanceof RcTireItem heldTire) {
+                    if (heldTire.getTireType() == currentType) {
+                        line2 = "§7すでに同じタイヤが装着されています";
+                    } else {
+                        line2 = "§e[右クリック] §f" + held.getHoverName().getString() + " に交換";
+                    }
+                } else {
+                    line2 = "§7タイヤを持って右クリックで交換 / スニーク右クリックで確定";
+                }
+                borderColor = isFront ? 0xFF38BDF8 : 0xFF4ADE80;
             }
-            borderColor = isFront ? 0xFF38BDF8 : 0xFF4ADE80;
         } else {
-            line1 = "§b[RCカー タイヤ整備モード] §f前輪または後輪に照準を合わせて右クリック";
-            line2 = "§7[スニーク右クリック / 素手クリック] 整備確定  §8(離れるとロールバック)";
+            line1 = "§b[RCカー 3D分解整備] §fタイヤ・バッテリー・モーターに照準を合わせて右クリック";
+            line2 = "§7[スニーク右クリック / 枠外素手クリック] 確定＆外装閉鎖  §8(離れるとロールバック)";
             borderColor = 0xFF475569;
         }
 

@@ -49,6 +49,7 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
     }
 
     private RenderPass renderPass = RenderPass.BASE;
+    private boolean insideLiftedExterior = false;
 
     private enum LightBoneType {
         NONE,
@@ -178,6 +179,20 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         }
     }
 
+    /**
+     * ピット整備モードで外装カウルがフェードアウト／フェードイン中の間のみ半透明RenderTypeを使用
+     * (通常走行時・完全装着時・完全開放時は標準Cutoutを維持)
+     */
+    @Override
+    public RenderType getRenderType(RcCarEntity animatable, net.minecraft.resources.ResourceLocation texture,
+                                    @org.jetbrains.annotations.Nullable MultiBufferSource bufferSource, float partialTick) {
+        if (this.renderPass == RenderPass.BASE && animatable.isPitPreview
+                && animatable.exteriorLiftOffset > 0.005F && animatable.exteriorLiftOffset < 0.98F) {
+            return RenderType.entityTranslucent(texture);
+        }
+        return super.getRenderType(animatable, texture, bufferSource, partialTick);
+    }
+
     @Override
     public void renderRecursively(PoseStack poseStack, RcCarEntity animatable, GeoBone bone, RenderType renderType,
             MultiBufferSource bufferSource, VertexConsumer buffer, boolean isReRender, float partialTick,
@@ -185,12 +200,38 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         boolean isGlass = isGlassBone(bone.getName());
         boolean isBody = isBodyBone(bone.getName());
         LightBoneType lightType = classifyLightBone(bone.getName());
+
+        // ピット整備モード: ボディ外装・ガラス・ライト系ボーンのみ上へ持ち上げながら半透明フェードアウト
+        if (animatable.isPitPreview && animatable.exteriorLiftOffset > 0.005F && !this.insideLiftedExterior
+                && isExteriorLiftBone(bone.getName(), isBody, isGlass, lightType)) {
+            float lift = Mth.clamp(animatable.exteriorLiftOffset, 0.0F, 1.0F);
+            float alpha = Mth.clamp(1.0F - lift, 0.0F, 1.0F);
+            if (alpha <= 0.02F) {
+                return; // 完全フェードアウト後は外装・ガラス・ライトを一括スキップ
+            }
+            int origA = (colour >>> 24) & 0xFF;
+            int fadedA = Mth.clamp((int) (origA * alpha), 0, 255);
+            int fadedColour = (fadedA << 24) | (colour & 0x00FFFFFF);
+
+            this.insideLiftedExterior = true;
+            poseStack.pushPose();
+            poseStack.translate(0.0, lift * 1.6, 0.0);
+            try {
+                renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
+                        isReRender, partialTick, packedLight, packedOverlay, fadedColour);
+            } finally {
+                poseStack.popPose();
+                this.insideLiftedExterior = false;
+            }
+            return;
+        }
+
         boolean headlightOn = animatable.isHeadlightOn();
         boolean brakeOn = animatable.isBrakeLightOn();
 
-        // 染料による車体塗装色 (未塗装の場合はデフォルトテクスチャ colour)
+        // 染料による車体塗装色 (未塗装の場合はデフォルトテクスチャ colour、フェード中のアルファは保持)
         int bodyColor = animatable.getBodyColor();
-        int effectiveColour = (bodyColor != -1 && isBody) ? (0xFF000000 | (bodyColor & 0x00FFFFFF)) : colour;
+        int effectiveColour = (bodyColor != -1 && isBody) ? ((colour & 0xFF000000) | (bodyColor & 0x00FFFFFF)) : colour;
 
         if (this.renderPass == RenderPass.GLASS) {
             int cubeColour = isGlass ? colour : 0;
@@ -305,6 +346,24 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
                     packedLight, packedOverlay, childColour);
         }
         poseStack.popPose();
+    }
+
+    private static boolean isExteriorLiftBone(String boneName, boolean isBody, boolean isGlass, LightBoneType lightType) {
+        String name = boneName.toLowerCase(Locale.ROOT);
+        // シャーシ骨格・足回り・内部パーツスロットは外装リフト対象から除外して作業台に残す
+        if (name.equals("root")
+                || name.startsWith("chassis")
+                || name.equals("bodychassis")
+                || name.startsWith("steer_")
+                || name.startsWith("wheel_")
+                || name.startsWith("slot_")
+                || name.equals("battery_slot")
+                || name.equals("motor")) {
+            return false;
+        }
+        return isBody || isGlass || lightType != LightBoneType.NONE
+                || name.equals("exterior") || name.startsWith("exterior_")
+                || name.equals("camera");
     }
 
     private static boolean isGlassBone(String boneName) {
