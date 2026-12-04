@@ -1,0 +1,24 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " R ",
+                    "SKS",
+                    " S "
+                ],
+    "key":  {
+                "R":  {
+                          "item":  "minecraft:red_dye"
+                      },
+                "K":  {
+                          "item":  "minecraft:black_concrete"
+                      },
+                "S":  {
+                          "item":  "minecraft:smooth_stone"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:road_end",
+                   "count":  2
+               }
+}

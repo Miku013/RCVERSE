@@ -1,0 +1,33 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " G ",
+                    "IFM",
+                    "ECE"
+                ],
+    "key":  {
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "G":  {
+                          "item":  "minecraft:glass"
+                      },
+                "F":  {
+                          "item":  "microdrone:drone_frame"
+                      },
+                "C":  {
+                          "item":  "microdrone:connection_cable"
+                      },
+                "E":  {
+                          "item":  "microdrone:esc_board"
+                      },
+                "M":  {
+                          "item":  "microdrone:motor_tier_1"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_submarine_item",
+                   "count":  1
+               }
+}

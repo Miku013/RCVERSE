@@ -1,0 +1,20 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "SSS",
+                    "CCC"
+                ],
+    "key":  {
+                "C":  {
+                          "item":  "minecraft:cobblestone"
+                      },
+                "S":  {
+                          "item":  "minecraft:smooth_stone_slab"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:curb_stone",
+                   "count":  6
+               }
+}

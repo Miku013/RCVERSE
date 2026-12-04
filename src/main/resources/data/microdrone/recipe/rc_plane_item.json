@@ -1,0 +1,33 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " P ",
+                    "IFM",
+                    "ECE"
+                ],
+    "key":  {
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "F":  {
+                          "item":  "microdrone:drone_frame"
+                      },
+                "C":  {
+                          "item":  "microdrone:connection_cable"
+                      },
+                "E":  {
+                          "item":  "microdrone:esc_board"
+                      },
+                "P":  {
+                          "item":  "microdrone:propeller"
+                      },
+                "M":  {
+                          "item":  "microdrone:motor_tier_1"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_plane_item",
+                   "count":  1
+               }
+}

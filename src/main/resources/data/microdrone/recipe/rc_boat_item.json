@@ -1,0 +1,29 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "BFM",
+                    "ECE"
+                ],
+    "key":  {
+                "M":  {
+                          "item":  "microdrone:motor_tier_1"
+                      },
+                "E":  {
+                          "item":  "microdrone:esc_board"
+                      },
+                "C":  {
+                          "item":  "microdrone:connection_cable"
+                      },
+                "F":  {
+                          "item":  "microdrone:drone_frame"
+                      },
+                "B":  {
+                          "item":  "minecraft:oak_boat"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:rc_boat_item",
+                   "count":  1
+               }
+}

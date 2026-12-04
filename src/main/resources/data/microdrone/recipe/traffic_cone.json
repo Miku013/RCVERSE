@@ -1,0 +1,21 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " O ",
+                    " W ",
+                    "OOO"
+                ],
+    "key":  {
+                "O":  {
+                          "item":  "minecraft:orange_concrete"
+                      },
+                "W":  {
+                          "item":  "minecraft:white_concrete"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:traffic_cone",
+                   "count":  4
+               }
+}

@@ -1,0 +1,23 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "RWR",
+                    "SSS"
+                ],
+    "key":  {
+                "W":  {
+                          "item":  "minecraft:white_concrete"
+                      },
+                "R":  {
+                          "item":  "minecraft:red_concrete"
+                      },
+                "S":  {
+                          "item":  "minecraft:smooth_stone_slab"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:racing_curb",
+                   "count":  4
+               }
+}

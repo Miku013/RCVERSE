@@ -1,0 +1,24 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "WBW",
+                    "I I",
+                    "I I"
+                ],
+    "key":  {
+                "W":  {
+                          "item":  "minecraft:white_wool"
+                      },
+                "I":  {
+                          "item":  "minecraft:iron_ingot"
+                      },
+                "B":  {
+                          "item":  "minecraft:black_wool"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:goal_gate",
+                   "count":  1
+               }
+}

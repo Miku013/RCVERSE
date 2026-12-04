@@ -1,0 +1,23 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "YRY",
+                    "SSS"
+                ],
+    "key":  {
+                "Y":  {
+                          "item":  "minecraft:yellow_concrete"
+                      },
+                "R":  {
+                          "item":  "minecraft:redstone"
+                      },
+                "S":  {
+                          "item":  "minecraft:smooth_stone_slab"
+                      }
+            },
+    "result":  {
+                   "id":  "microdrone:checkpoint_plate",
+                   "count":  2
+               }
+}

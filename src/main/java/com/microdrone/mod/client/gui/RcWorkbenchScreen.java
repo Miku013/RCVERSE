@@ -135,6 +135,51 @@ public class RcWorkbenchScreen extends AbstractContainerScreen<RcWorkbenchMenu> 
         tankGrid[8] = new ItemStack(ModItems.ESC_BOARD.get());
         vehicles.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_TANK_ITEM.get()), Component.literal("RC戦車"), tankGrid));
 
+        // (4) RC飛行機
+        ItemStack[] planeGrid = new ItemStack[9];
+        planeGrid[1] = new ItemStack(ModItems.PROPELLER.get());
+        planeGrid[3] = new ItemStack(Items.IRON_INGOT);
+        planeGrid[4] = new ItemStack(ModItems.DRONE_FRAME.get());
+        planeGrid[5] = new ItemStack(ModItems.MOTOR_TIER_1.get());
+        planeGrid[6] = new ItemStack(ModItems.ESC_BOARD.get());
+        planeGrid[7] = new ItemStack(ModItems.CONNECTION_CABLE.get());
+        planeGrid[8] = new ItemStack(ModItems.ESC_BOARD.get());
+        vehicles.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_PLANE_ITEM.get()), Component.literal("RC飛行機"), planeGrid));
+
+        // (5) RCボート
+        ItemStack[] boatGrid = new ItemStack[9];
+        boatGrid[3] = new ItemStack(Items.OAK_BOAT);
+        boatGrid[4] = new ItemStack(ModItems.DRONE_FRAME.get());
+        boatGrid[5] = new ItemStack(ModItems.MOTOR_TIER_1.get());
+        boatGrid[6] = new ItemStack(ModItems.ESC_BOARD.get());
+        boatGrid[7] = new ItemStack(ModItems.CONNECTION_CABLE.get());
+        boatGrid[8] = new ItemStack(ModItems.ESC_BOARD.get());
+        vehicles.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_BOAT_ITEM.get()), Component.literal("RCボート"), boatGrid));
+
+        // (6) RC潜水艦
+        ItemStack[] subGrid = new ItemStack[9];
+        subGrid[1] = new ItemStack(Items.GLASS);
+        subGrid[3] = new ItemStack(Items.IRON_INGOT);
+        subGrid[4] = new ItemStack(ModItems.DRONE_FRAME.get());
+        subGrid[5] = new ItemStack(ModItems.MOTOR_TIER_1.get());
+        subGrid[6] = new ItemStack(ModItems.ESC_BOARD.get());
+        subGrid[7] = new ItemStack(ModItems.CONNECTION_CABLE.get());
+        subGrid[8] = new ItemStack(ModItems.ESC_BOARD.get());
+        vehicles.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_SUBMARINE_ITEM.get()), Component.literal("RC潜水艦"), subGrid));
+
+        // (7) 多脚ロボット
+        ItemStack[] hexGrid = new ItemStack[9];
+        hexGrid[0] = new ItemStack(Items.IRON_INGOT);
+        hexGrid[1] = new ItemStack(ModItems.DRONE_SCREWS.get());
+        hexGrid[2] = new ItemStack(Items.IRON_INGOT);
+        hexGrid[3] = new ItemStack(ModItems.MOTOR_TIER_1.get());
+        hexGrid[4] = new ItemStack(ModItems.DRONE_FRAME.get());
+        hexGrid[5] = new ItemStack(ModItems.MOTOR_TIER_1.get());
+        hexGrid[6] = new ItemStack(ModItems.ESC_BOARD.get());
+        hexGrid[7] = new ItemStack(ModItems.CONNECTION_CABLE.get());
+        hexGrid[8] = new ItemStack(ModItems.ESC_BOARD.get());
+        vehicles.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_HEXAPOD_ITEM.get()), Component.literal("多脚ロボット"), hexGrid));
+
         categorizedRecipes.put(RecipeCategory.VEHICLES, vehicles);
 
         // =============================================================
@@ -199,6 +244,217 @@ public class RcWorkbenchScreen extends AbstractContainerScreen<RcWorkbenchMenu> 
         slopeGrid[7] = new ItemStack(Items.SMOOTH_STONE);
         slopeGrid[8] = new ItemStack(Items.SMOOTH_STONE);
         stations.add(new RecipeCatalogEntry(new ItemStack(ModBlocks.RACING_SLOPE.get()), Component.literal("レーシングスロープ"), slopeGrid));
+
+        // (6) RCピット作業台
+        ItemStack[] pitGrid = new ItemStack[9];
+        pitGrid[0] = new ItemStack(Items.IRON_INGOT);
+        pitGrid[1] = new ItemStack(Items.PISTON);
+        pitGrid[2] = new ItemStack(Items.IRON_INGOT);
+        pitGrid[3] = new ItemStack(Items.REDSTONE);
+        pitGrid[4] = new ItemStack(Items.CRAFTING_TABLE);
+        pitGrid[5] = new ItemStack(Items.REDSTONE);
+        pitGrid[6] = new ItemStack(Items.SMOOTH_STONE);
+        pitGrid[7] = new ItemStack(Items.IRON_INGOT);
+        pitGrid[8] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_PIT_STATION_ITEM.get()), Component.literal("RCピット作業台"), pitGrid));
+
+        // (7) デカール塗装台
+        ItemStack[] decalGrid = new ItemStack[9];
+        decalGrid[0] = new ItemStack(Items.CYAN_DYE);
+        decalGrid[1] = new ItemStack(Items.SHEARS);
+        decalGrid[2] = new ItemStack(Items.CYAN_DYE);
+        decalGrid[3] = new ItemStack(Items.PAPER);
+        decalGrid[4] = new ItemStack(Items.CRAFTING_TABLE);
+        decalGrid[5] = new ItemStack(Items.PAPER);
+        decalGrid[6] = new ItemStack(Items.IRON_INGOT);
+        decalGrid[7] = new ItemStack(Items.IRON_INGOT);
+        decalGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.DECAL_TABLE_ITEM.get()), Component.literal("デカール塗装台"), decalGrid));
+
+        // (8) RC作業台
+        ItemStack[] wbGrid = new ItemStack[9];
+        wbGrid[0] = new ItemStack(Items.IRON_INGOT);
+        wbGrid[1] = new ItemStack(ModItems.DRONE_SCREWS.get());
+        wbGrid[2] = new ItemStack(Items.IRON_INGOT);
+        wbGrid[3] = new ItemStack(Items.REDSTONE);
+        wbGrid[4] = new ItemStack(Items.CRAFTING_TABLE);
+        wbGrid[5] = new ItemStack(Items.REDSTONE);
+        wbGrid[6] = new ItemStack(Items.IRON_INGOT);
+        wbGrid[7] = new ItemStack(Items.IRON_INGOT);
+        wbGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_WORKBENCH_ITEM.get()), Component.literal("RC作業台"), wbGrid));
+
+        // (9) RC展示ラック
+        ItemStack[] rackGrid = new ItemStack[9];
+        rackGrid[0] = new ItemStack(Items.IRON_INGOT);
+        rackGrid[1] = new ItemStack(Items.IRON_INGOT);
+        rackGrid[2] = new ItemStack(Items.IRON_INGOT);
+        rackGrid[3] = new ItemStack(Items.OAK_PLANKS);
+        rackGrid[5] = new ItemStack(Items.OAK_PLANKS);
+        rackGrid[6] = new ItemStack(Items.IRON_INGOT);
+        rackGrid[7] = new ItemStack(Items.IRON_INGOT);
+        rackGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_RACK_ITEM.get()), Component.literal("RC展示ラック"), rackGrid));
+
+        // (10) RCショーケース
+        ItemStack[] caseGrid = new ItemStack[9];
+        caseGrid[0] = new ItemStack(Items.GLASS);
+        caseGrid[1] = new ItemStack(Items.GLASS);
+        caseGrid[2] = new ItemStack(Items.GLASS);
+        caseGrid[3] = new ItemStack(Items.GLASS);
+        caseGrid[5] = new ItemStack(Items.GLASS);
+        caseGrid[6] = new ItemStack(Items.SMOOTH_STONE);
+        caseGrid[7] = new ItemStack(Items.SMOOTH_STONE);
+        caseGrid[8] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.RC_SHOWCASE_ITEM.get()), Component.literal("RCショーケース"), caseGrid));
+
+        // (11) コースレコーダー
+        ItemStack[] recGrid = new ItemStack[9];
+        recGrid[1] = new ItemStack(Items.REDSTONE_TORCH);
+        recGrid[3] = new ItemStack(Items.IRON_INGOT);
+        recGrid[4] = new ItemStack(ModItems.LCD_SCREEN.get());
+        recGrid[5] = new ItemStack(Items.IRON_INGOT);
+        recGrid[6] = new ItemStack(Items.SMOOTH_STONE);
+        recGrid[7] = new ItemStack(Items.COMPASS);
+        recGrid[8] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.COURSE_RECORDER_ITEM.get()), Component.literal("コースレコーダー"), recGrid));
+
+        // (12) 道路始点マーカー
+        ItemStack[] roadStartGrid = new ItemStack[9];
+        roadStartGrid[1] = new ItemStack(Items.LIME_DYE);
+        roadStartGrid[3] = new ItemStack(Items.SMOOTH_STONE);
+        roadStartGrid[4] = new ItemStack(Items.BLACK_CONCRETE);
+        roadStartGrid[5] = new ItemStack(Items.SMOOTH_STONE);
+        roadStartGrid[7] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.ROAD_START_ITEM.get()), Component.literal("道路始点マーカー"), roadStartGrid));
+
+        // (13) 道路終点マーカー
+        ItemStack[] roadEndGrid = new ItemStack[9];
+        roadEndGrid[1] = new ItemStack(Items.RED_DYE);
+        roadEndGrid[3] = new ItemStack(Items.SMOOTH_STONE);
+        roadEndGrid[4] = new ItemStack(Items.BLACK_CONCRETE);
+        roadEndGrid[5] = new ItemStack(Items.SMOOTH_STONE);
+        roadEndGrid[7] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.ROAD_END_ITEM.get()), Component.literal("道路終点マーカー"), roadEndGrid));
+
+        // (14) スタートブロック
+        ItemStack[] startBlockGrid = new ItemStack[9];
+        startBlockGrid[0] = new ItemStack(Items.WHITE_WOOL);
+        startBlockGrid[1] = new ItemStack(Items.BLACK_WOOL);
+        startBlockGrid[2] = new ItemStack(Items.WHITE_WOOL);
+        startBlockGrid[3] = new ItemStack(Items.SMOOTH_STONE);
+        startBlockGrid[4] = new ItemStack(Items.REDSTONE);
+        startBlockGrid[5] = new ItemStack(Items.SMOOTH_STONE);
+        startBlockGrid[6] = new ItemStack(Items.SMOOTH_STONE);
+        startBlockGrid[7] = new ItemStack(Items.SMOOTH_STONE);
+        startBlockGrid[8] = new ItemStack(Items.SMOOTH_STONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.START_BLOCK_ITEM.get()), Component.literal("スタートブロック"), startBlockGrid));
+
+        // (15) モジュラースロープ
+        ItemStack[] modSlopeGrid = new ItemStack[9];
+        modSlopeGrid[2] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        modSlopeGrid[4] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        modSlopeGrid[5] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        modSlopeGrid[6] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        modSlopeGrid[7] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        modSlopeGrid[8] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.MODULAR_SLOPE_ITEM.get()), Component.literal("モジュラースロープ"), modSlopeGrid));
+
+        // (16) 垂直ループ
+        ItemStack[] loopGrid = new ItemStack[9];
+        loopGrid[0] = new ItemStack(Items.IRON_INGOT);
+        loopGrid[1] = new ItemStack(Items.SMOOTH_STONE);
+        loopGrid[2] = new ItemStack(Items.IRON_INGOT);
+        loopGrid[3] = new ItemStack(Items.SMOOTH_STONE);
+        loopGrid[5] = new ItemStack(Items.SMOOTH_STONE);
+        loopGrid[6] = new ItemStack(Items.IRON_INGOT);
+        loopGrid[7] = new ItemStack(Items.SMOOTH_STONE);
+        loopGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.VERTICAL_LOOP_ITEM.get()), Component.literal("垂直ループ"), loopGrid));
+
+        // (17) ジャンプパッド
+        ItemStack[] jumpPadGrid = new ItemStack[9];
+        jumpPadGrid[0] = new ItemStack(Items.LIME_CARPET);
+        jumpPadGrid[1] = new ItemStack(Items.LIME_CARPET);
+        jumpPadGrid[2] = new ItemStack(Items.LIME_CARPET);
+        jumpPadGrid[3] = new ItemStack(Items.SLIME_BLOCK);
+        jumpPadGrid[4] = new ItemStack(Items.REDSTONE);
+        jumpPadGrid[5] = new ItemStack(Items.SLIME_BLOCK);
+        jumpPadGrid[6] = new ItemStack(Items.IRON_INGOT);
+        jumpPadGrid[7] = new ItemStack(Items.IRON_INGOT);
+        jumpPadGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.JUMP_PAD_ITEM.get()), Component.literal("ジャンプパッド"), jumpPadGrid));
+
+        // (18) 三角コーン
+        ItemStack[] coneGrid = new ItemStack[9];
+        coneGrid[1] = new ItemStack(Items.ORANGE_CONCRETE);
+        coneGrid[4] = new ItemStack(Items.WHITE_CONCRETE);
+        coneGrid[6] = new ItemStack(Items.ORANGE_CONCRETE);
+        coneGrid[7] = new ItemStack(Items.ORANGE_CONCRETE);
+        coneGrid[8] = new ItemStack(Items.ORANGE_CONCRETE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.TRAFFIC_CONE.get()), Component.literal("三角コーン"), coneGrid));
+
+        // (19) レーシング縁石
+        ItemStack[] rCurbGrid = new ItemStack[9];
+        rCurbGrid[3] = new ItemStack(Items.RED_CONCRETE);
+        rCurbGrid[4] = new ItemStack(Items.WHITE_CONCRETE);
+        rCurbGrid[5] = new ItemStack(Items.RED_CONCRETE);
+        rCurbGrid[6] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        rCurbGrid[7] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        rCurbGrid[8] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.RACING_CURB.get()), Component.literal("レーシング縁石"), rCurbGrid));
+
+        // (20) 歩道縁石
+        ItemStack[] curbGrid = new ItemStack[9];
+        curbGrid[3] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        curbGrid[4] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        curbGrid[5] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        curbGrid[6] = new ItemStack(Items.COBBLESTONE);
+        curbGrid[7] = new ItemStack(Items.COBBLESTONE);
+        curbGrid[8] = new ItemStack(Items.COBBLESTONE);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.CURB_STONE.get()), Component.literal("歩道縁石"), curbGrid));
+
+        // (21) ガードレール
+        ItemStack[] railGrid = new ItemStack[9];
+        railGrid[0] = new ItemStack(Items.IRON_BARS);
+        railGrid[1] = new ItemStack(Items.IRON_BARS);
+        railGrid[2] = new ItemStack(Items.IRON_BARS);
+        railGrid[3] = new ItemStack(Items.IRON_BARS);
+        railGrid[5] = new ItemStack(Items.IRON_BARS);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.GUARDRAIL.get()), Component.literal("ガードレール"), railGrid));
+
+        // (22) タイヤバリア
+        ItemStack[] barrierGrid = new ItemStack[9];
+        barrierGrid[0] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[1] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[2] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[3] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[5] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[6] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[7] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        barrierGrid[8] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_BARRIER.get()), Component.literal("タイヤバリア"), barrierGrid));
+
+        // (23) ゴールゲート
+        ItemStack[] gateGrid = new ItemStack[9];
+        gateGrid[0] = new ItemStack(Items.WHITE_WOOL);
+        gateGrid[1] = new ItemStack(Items.BLACK_WOOL);
+        gateGrid[2] = new ItemStack(Items.WHITE_WOOL);
+        gateGrid[3] = new ItemStack(Items.IRON_INGOT);
+        gateGrid[5] = new ItemStack(Items.IRON_INGOT);
+        gateGrid[6] = new ItemStack(Items.IRON_INGOT);
+        gateGrid[8] = new ItemStack(Items.IRON_INGOT);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.GOAL_GATE.get()), Component.literal("ゴールゲート"), gateGrid));
+
+        // (24) チェックポイント
+        ItemStack[] cpGrid = new ItemStack[9];
+        cpGrid[3] = new ItemStack(Items.YELLOW_CONCRETE);
+        cpGrid[4] = new ItemStack(Items.REDSTONE);
+        cpGrid[5] = new ItemStack(Items.YELLOW_CONCRETE);
+        cpGrid[6] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        cpGrid[7] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        cpGrid[8] = new ItemStack(Items.SMOOTH_STONE_SLAB);
+        stations.add(new RecipeCatalogEntry(new ItemStack(ModItems.CHECKPOINT_PLATE.get()), Component.literal("チェックポイント"), cpGrid));
 
         categorizedRecipes.put(RecipeCategory.STATIONS, stations);
 
@@ -450,6 +706,39 @@ public class RcWorkbenchScreen extends AbstractContainerScreen<RcWorkbenchMenu> 
         lcd[7] = new ItemStack(Items.IRON_NUGGET);
         lcd[8] = new ItemStack(Items.IRON_NUGGET);
         parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.LCD_SCREEN.get()), Component.literal("カラー液晶画面"), lcd));
+
+        // (28) ノーマルタイヤ (x4)
+        ItemStack[] tireNorm = new ItemStack[9];
+        tireNorm[1] = new ItemStack(Items.BLACK_WOOL);
+        tireNorm[3] = new ItemStack(Items.BLACK_WOOL);
+        tireNorm[4] = new ItemStack(Items.IRON_NUGGET);
+        tireNorm[5] = new ItemStack(Items.IRON_INGOT);
+        tireNorm[7] = new ItemStack(Items.BLACK_WOOL);
+        parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_NORMAL.get()), Component.literal("ノーマルタイヤ"), tireNorm));
+
+        // (29) ドリフトタイヤ
+        ItemStack[] tireDrift = new ItemStack[9];
+        tireDrift[3] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        tireDrift[4] = new ItemStack(Items.SMOOTH_STONE);
+        parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_DRIFT.get()), Component.literal("ドリフトタイヤ"), tireDrift));
+
+        // (30) グリップタイヤ
+        ItemStack[] tireGrip = new ItemStack[9];
+        tireGrip[3] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        tireGrip[4] = new ItemStack(Items.SLIME_BALL);
+        parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_GRIP.get()), Component.literal("グリップタイヤ"), tireGrip));
+
+        // (31) オフロードタイヤ
+        ItemStack[] tireOff = new ItemStack[9];
+        tireOff[3] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        tireOff[4] = new ItemStack(Items.COARSE_DIRT);
+        parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_OFFROAD.get()), Component.literal("オフロードタイヤ"), tireOff));
+
+        // (32) スパイクタイヤ
+        ItemStack[] tireSpike = new ItemStack[9];
+        tireSpike[3] = new ItemStack(ModItems.TIRE_NORMAL.get());
+        tireSpike[4] = new ItemStack(Items.IRON_NUGGET);
+        parts.add(new RecipeCatalogEntry(new ItemStack(ModItems.TIRE_SPIKE.get()), Component.literal("スパイクタイヤ"), tireSpike));
 
         categorizedRecipes.put(RecipeCategory.PARTS, parts);
     }
