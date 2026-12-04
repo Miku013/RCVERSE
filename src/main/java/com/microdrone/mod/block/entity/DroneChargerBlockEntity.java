@@ -66,7 +66,10 @@ public class DroneChargerBlockEntity extends BlockEntity implements GeoBlockEnti
                 int chargePerTick = 15;
                 int newDamage = Math.max(0, currentDamage - chargePerTick);
                 battery.setDamageValue(newDamage);
-                charger.setChanged();
+                // チャンク保存・コンパレーター更新の負荷軽減のため、20tickごと または 満充電完了時のみ setChanged() を呼ぶ
+                if (newDamage == 0 || charger.tickCount % 20 == 0) {
+                    charger.setChanged();
+                }
 
                 isCharging = true;
 
