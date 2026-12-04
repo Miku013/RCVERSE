@@ -26,7 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class RcTireModel extends GeoModel<RcTireItem> {
 
-    public record TireModelBounds(float widthX, float diameterYZ) {}
+    /**
+     * タイヤモデルの寸法と中心オフセット (ブロック単位)
+     * 作成モデル仕様: 幅(車軸方向)=Z軸, 円の直径=X×Y平面, 表側(スポーク)=+Z, 内側(ブレーキパッド)=-Z
+     */
+    public record TireModelBounds(float widthZ, float diameterXY, float centerX, float centerY, float centerZ) {}
 
     private static final ResourceLocation FALLBACK_MODEL =
             ResourceLocation.fromNamespaceAndPath(MicroDroneMod.MODID, "geo/drone_battery.geo.json");
@@ -68,7 +72,7 @@ public class RcTireModel extends GeoModel<RcTireItem> {
     }
 
     /**
-     * タイヤ .geo.json の実寸（ブロック単位: widthX=幅, diameterYZ=外径）を解析・キャッシュ
+     * タイヤ .geo.json の実寸（ブロック単位: widthZ=幅, diameterXY=外径, center=中心オフセット）を解析・キャッシュ
      */
     public static TireModelBounds getTireBounds(RcTireItem.TireType type) {
         String path = "rc_tire_" + type.getId();
@@ -76,15 +80,15 @@ public class RcTireModel extends GeoModel<RcTireItem> {
             ResourceLocation loc = ResourceLocation.fromNamespaceAndPath(MicroDroneMod.MODID, "geo/" + p + ".geo.json");
             Optional<Resource> res = Minecraft.getInstance().getResourceManager().getResource(loc);
             if (res.isEmpty()) {
-                return new TireModelBounds(0.75F, 1.5F);
+                return new TireModelBounds(1.0F, 2.0F, 0.0F, 0.0F, 0.0F);
             }
             try (var is = res.get().open();
                  var reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
                 JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
                 JsonArray geomArr = root.getAsJsonArray("minecraft:geometry");
-                if (geomArr == null || geomArr.isEmpty()) return new TireModelBounds(0.75F, 1.5F);
+                if (geomArr == null || geomArr.isEmpty()) return new TireModelBounds(1.0F, 2.0F, 0.0F, 0.0F, 0.0F);
                 JsonArray bones = geomArr.get(0).getAsJsonObject().getAsJsonArray("bones");
-                if (bones == null) return new TireModelBounds(0.75F, 1.5F);
+                if (bones == null) return new TireModelBounds(1.0F, 2.0F, 0.0F, 0.0F, 0.0F);
 
                 double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
                 double minY = Double.POSITIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
@@ -108,14 +112,18 @@ public class RcTireModel extends GeoModel<RcTireItem> {
                     }
                 }
                 if (found) {
-                    float wx = (float) Math.max(0.1, (maxX - minX) / 16.0);
+                    float dx = (float) Math.max(0.1, (maxX - minX) / 16.0);
                     float dy = (float) Math.max(0.1, (maxY - minY) / 16.0);
                     float dz = (float) Math.max(0.1, (maxZ - minZ) / 16.0);
-                    return new TireModelBounds(wx, Math.max(dy, dz));
+                    // GeckoLib読み込み時はX軸反転されるため、中心Xは符号反転
+                    float cx = (float) (-((minX + maxX) * 0.5) / 16.0);
+                    float cy = (float) (((minY + maxY) * 0.5) / 16.0);
+                    float cz = (float) (((minZ + maxZ) * 0.5) / 16.0);
+                    return new TireModelBounds(dz, Math.max(dx, dy), cx, cy, cz);
                 }
             } catch (Exception ignored) {
             }
-            return new TireModelBounds(0.75F, 1.5F);
+            return new TireModelBounds(1.0F, 2.0F, 0.0F, 0.0F, 0.0F);
         });
     }
 

@@ -30,9 +30,8 @@ import java.util.Locale;
 
 public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
 
-    private record WheelReplacement(Matrix4f poseMatrix, float centerX, float centerY, float centerZ,
-                                    float targetWidthX, float targetDiameterYZ, boolean isLeftSide,
-                                    RcTireItem.TireType tireType) {}
+    private record WheelReplacement(Matrix4f poseMatrix, float targetWidth, float targetDiameter,
+                                    boolean outwardIsPosX, float initialRotZ, RcTireItem.TireType tireType) {}
 
     private final List<WheelReplacement> pendingWheelReplacements = new ArrayList<>(4);
 
@@ -148,19 +147,23 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
             ItemStack tireStack = RcTireItem.createStackForType(wr.tireType());
             RcTireModel.TireModelBounds modelBounds = RcTireModel.getTireBounds(wr.tireType());
 
-            float sx = wr.targetWidthX() / Math.max(0.05F, modelBounds.widthX());
-            float syz = wr.targetDiameterYZ() / Math.max(0.05F, modelBounds.diameterYZ());
+            // タイヤモデルは幅=Z軸, 円の直径=X×Y平面で作られている
+            float sxy = wr.targetDiameter() / Math.max(0.05F, modelBounds.diameterXY());
+            float sz = wr.targetWidth() / Math.max(0.05F, modelBounds.widthZ());
 
             PoseStack wheelPose = new PoseStack();
             wheelPose.last().pose().set(wr.poseMatrix());
             wheelPose.last().normal().set(wr.poseMatrix()).invert().transpose();
 
-            wheelPose.translate(wr.centerX(), wr.centerY(), wr.centerZ());
-            if (wr.isLeftSide()) {
-                // 左輪はY軸180度反転し、ホイールの表側(+X)が常に車体の外側を向くように揃える
-                wheelPose.mulPose(Axis.YP.rotationDegrees(180.0F));
+            // 一部車種(86等)の左輪ボーン初期Z回転(90度)を打ち消して4輪とも直立させる
+            if (Math.abs(wr.initialRotZ()) > 0.001F) {
+                wheelPose.mulPose(Axis.ZP.rotation(-wr.initialRotZ()));
             }
-            wheelPose.scale(sx, syz, syz);
+            // タイヤモデルのスポーク表側(+Z)を常に車体の外側(+X または -X)へ向ける
+            wheelPose.mulPose(Axis.YP.rotationDegrees(wr.outwardIsPosX() ? 90.0F : -90.0F));
+            wheelPose.scale(sxy, sxy, sz);
+            // タイヤモデルの幾何中心をボーンのピボット原点へ合わせて真円回転させる
+            wheelPose.translate(-modelBounds.centerX(), -modelBounds.centerY(), -modelBounds.centerZ());
 
             tireRenderer.renderAttachedWheel(tireStack, wheelPose, bufferSource, packedLight, OverlayTexture.NO_OVERLAY);
         }
@@ -210,8 +213,7 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
         if (isFrontWheel || isRearWheel) {
             RcTireItem.TireType activeTire = isFrontWheel ? animatable.getFrontTireType() : animatable.getRearTireType();
             if (activeTire != null && RcTireModel.hasTireGeoModel(activeTire)) {
-                boolean isLeft = "wheel_fl".equals(lowerName) || "wheel_rl".equals(lowerName);
-                recordWheelReplacement(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, isLeft, activeTire);
+                recordWheelReplacement(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour, activeTire);
                 return;
             }
         }
@@ -230,46 +232,28 @@ public class RcCarGeoRenderer extends GeoEntityRenderer<RcCarEntity> {
     }
 
     /**
-     * デフォルトホイールキューブ描画をスキップし、ボーンの変換行列と元タイヤ外径・幅を後段差し替えキューへ記録
+     * デフォルトホイールキューブ描画をスキップし、ボーンのピボット原点と車軸高さ(pivotY*2)基準の
+     * 正確なタイヤ外径・幅・外側向きを後段差し替えキューへ記録
      */
     private void recordWheelReplacement(PoseStack poseStack, RcCarEntity animatable, GeoBone bone,
                                         RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                         boolean isReRender, float partialTick, int packedLight, int packedOverlay,
-                                        int childColour, boolean isLeft, RcTireItem.TireType tireType) {
+                                        int childColour, RcTireItem.TireType tireType) {
         poseStack.pushPose();
         RenderUtil.prepMatrixForBone(poseStack, bone);
 
         if (!bone.isHidden()) {
-            float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
-            float minY = Float.POSITIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
-            float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
-            boolean hasVerts = false;
-
-            for (GeoCube cube : bone.getCubes()) {
-                for (GeoQuad quad : cube.quads()) {
-                    if (quad == null) continue;
-                    for (GeoVertex v : quad.vertices()) {
-                        Vector3f p = v.position();
-                        if (p.x < minX) minX = p.x;
-                        if (p.x > maxX) maxX = p.x;
-                        if (p.y < minY) minY = p.y;
-                        if (p.y > maxY) maxY = p.y;
-                        if (p.z < minZ) minZ = p.z;
-                        if (p.z > maxZ) maxZ = p.z;
-                        hasVerts = true;
-                    }
-                }
-            }
-
-            float cx = hasVerts ? (minX + maxX) * 0.5F : 0.0F;
-            float cy = hasVerts ? (minY + maxY) * 0.5F : 0.0F;
-            float cz = hasVerts ? (minZ + maxZ) * 0.5F : 0.0F;
-            float wx = hasVerts ? Math.max(0.08F, maxX - minX) : 0.25F;
-            float dyz = hasVerts ? Math.max(0.12F, Math.max(maxY - minY, maxZ - minZ)) : 0.45F;
+            // 離れたキューブによる外接ボックス異常膨張を完全回避するため、車軸高さ(pivotY * 2)を外径基準にする
+            float pivotYBlocks = Math.abs(bone.getPivotY()) / 16.0F;
+            float targetDiameter = Mth.clamp(pivotYBlocks * 2.0F, 0.35F, 1.20F);
+            float targetWidth = targetDiameter * 0.42F;
+            // GeckoLibボーンのpivotX符号から「車体の外側が+Xか-Xか」を車種非依存で自動判定
+            boolean outwardIsPosX = bone.getPivotX() >= 0.0F;
+            float initialRotZ = bone.getInitialSnapshot().getRotZ();
 
             this.pendingWheelReplacements.add(new WheelReplacement(
                     new Matrix4f(poseStack.last().pose()),
-                    cx, cy, cz, wx, dyz, isLeft, tireType
+                    targetWidth, targetDiameter, outwardIsPosX, initialRotZ, tireType
             ));
         }
 
